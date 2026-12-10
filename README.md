@@ -90,5 +90,8 @@ npm run build
 Cloudflare Workers の静的アセットとして配信します（設定は `wrangler.jsonc`）。
 Cloudflare の管理画面でこのリポジトリを接続すると、`main` への更新のたびに自動で公開されます。
 
-- ビルドコマンド：`npm run build`
-- デプロイコマンド：`npx wrangler deploy`
+- デプロイコマンド：`npx wrangler deploy`（公開の前に、wrangler が自分で `npm run build` を実行します）
+- ビルドコマンド：空のままでかまいません（`npm run build` を入れてあっても動きます）
+
+`package-lock.json` は `package.json` と食い違うと Cloudflare 側の `npm ci` が失敗して公開されません。
+パッケージを足したり更新したりしたときは、`npm install` でできた `package-lock.json` も一緒にコミットしてください。

@@ -4,6 +4,11 @@
   "compatibility_date": "2026-11-01",
   // いまは画面（静的ファイル）だけを配信する。
   // オンライン対戦を作る段階で、ここにWorker本体とDurable Objectsを足す。
+  // 公開の前に、wrangler が自分で画面を組み立てる（dist を作る）。
+  // Cloudflare 側の「ビルドコマンド」が空でも、そのまま公開できる。
+  "build": {
+    "command": "npm run build"
+  },
   "assets": {
     "directory": "./dist",
     "not_found_handling": "single-page-application"
