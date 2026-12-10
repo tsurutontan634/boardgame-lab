@@ -592,6 +592,120 @@ function finish(def: GameDef, s: GameState, code: EndCode, reason: string, obs?:
 }
 
 // ---------------------------------------------------------------------------
+// 紙で遊ぶとき（進行役の画面）
+// ---------------------------------------------------------------------------
+//
+// 各自は紙のシートに書き込み、サイトは全員に共通の山だけを進める。
+// 誰が何を選んだかをサイトは知らないので、プレイヤーのいない卓として扱い、
+// 進行役が押すたびに手順を1つずつ進める。
+
+/** 進行役の画面で止まって見せる手順。「場を片づける」は見せるものがないので、止まらずに通る。 */
+export function isShownStep(phase: PhaseDef): boolean {
+  return phase.type !== 'clear';
+}
+
+/** プレイヤーのいない卓を用意する。山を切るだけで、まだ何もめくらない。 */
+export function createTable(def: GameDef, seed: number): GameState {
+  const cards: string[] = [];
+  for (const card of def.cards) {
+    for (let i = 0; i < card.copies; i++) cards.push(card.id);
+  }
+  const shuffled = shuffle(cards, seed | 0);
+  return {
+    defId: def.id,
+    seed,
+    rng: shuffled.state,
+    round: 1,
+    phaseIndex: 0,
+    awaiting: null,
+    deck: shuffled.items,
+    field: [],
+    discard: [],
+    effectDeck: [],
+    effectField: [],
+    effectDiscard: [],
+    players: [],
+    status: 'playing',
+    endReason: null,
+    endCode: null,
+    ranking: null,
+    log: [],
+    nextUid: 1,
+  };
+}
+
+/** 進行役の画面で、いま見せている手順。 */
+export interface TableStep {
+  round: number;
+  /** 何番目のフェーズか（0始まり）。 */
+  phaseIndex: number;
+  phase: PhaseDef;
+}
+
+export interface TableProgress {
+  state: GameState;
+  /** いま行った手順。ゲームが終わって見せる手順がなければ null。 */
+  step: TableStep | null;
+}
+
+/**
+ * 次に見せる手順まで進める。見せるもののない手順（場を片づける）や、ラウンドの区切りは、止まらずに通る。
+ * 選ぶ・効果を処理するは、各自が紙の上で行うので、サイトは何もしない。
+ */
+export function stepTable(def: GameDef, state: GameState): TableProgress {
+  const s = cloneState(state);
+  // 定義がおかしくても固まらないように、通る手順の数に上限を置く
+  for (let guard = 0; guard < 10_000 && s.status === 'playing'; guard++) {
+    if (s.phaseIndex >= def.phases.length) {
+      if (def.phases.length === 0) break;
+      endOfRound(def, s);
+      continue;
+    }
+    const phaseIndex = s.phaseIndex;
+    const phase = def.phases[phaseIndex];
+    const round = s.round;
+    switch (phase.type) {
+      case 'reveal':
+        if (!doReveal(def, s, revealCount(phase, s.round))) return { state: s, step: null };
+        break;
+      case 'trigger':
+        doTrigger(def, s, phase);
+        break;
+      case 'clear':
+        clearField(def, s);
+        clearEffectField(s);
+        break;
+      case 'resolve':
+      case 'choose':
+        break;
+    }
+    s.phaseIndex++;
+    if (isShownStep(phase)) return { state: s, step: { round, phaseIndex, phase } };
+  }
+  return { state: s, step: null };
+}
+
+/** 進行役が「ここで終わり」と決めたとき（誰かが目標に届いた、時間切れ、など）。 */
+export function endTable(def: GameDef, state: GameState, reason: string): GameState {
+  if (state.status === 'ended') return state;
+  const s = cloneState(state);
+  finish(def, s, 'counter', reason);
+  return s;
+}
+
+/**
+ * はじめから steps 回「次へ」を押したところの様子。
+ * 同じ並び番号と回数なら、いつでも同じ結果になるので、画面を開き直しても続きから進められる。
+ */
+export function replayTable(def: GameDef, seed: number, steps: number): TableProgress {
+  let progress: TableProgress = { state: createTable(def, seed), step: null };
+  for (let i = 0; i < steps && progress.state.status === 'playing'; i++) {
+    progress = stepTable(def, progress.state);
+  }
+  return progress;
+}
+
+// ---------------------------------------------------------------------------
 // 効果
 // ---------------------------------------------------------------------------
 

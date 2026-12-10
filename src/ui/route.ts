@@ -13,7 +13,11 @@ export type Route =
   /** オンライン対戦の部屋を作る準備。 */
   | { screen: 'host'; gameId: string }
   /** オンライン対戦の部屋。 */
-  | { screen: 'room'; code: string };
+  | { screen: 'room'; code: string }
+  /** 紙とペンで遊ぶときの、印刷するシート。 */
+  | { screen: 'sheet'; gameId: string }
+  /** 紙とペンで遊ぶときの、進行役の画面。steps は「次へ」を押した回数。 */
+  | { screen: 'paper'; gameId: string; seed: number; steps: number };
 
 function decodeSafely(text: string): string {
   try {
@@ -29,6 +33,15 @@ export function parseRoute(hash: string): Route {
   if (parts[0] === 'edit' && parts[1]) return { screen: 'edit', gameId: parts[1] };
   if (parts[0] === 'test' && parts[1]) return { screen: 'test', gameId: parts[1] };
   if (parts[0] === 'host' && parts[1]) return { screen: 'host', gameId: parts[1] };
+  if (parts[0] === 'sheet' && parts[1]) return { screen: 'sheet', gameId: parts[1] };
+  if (parts[0] === 'paper' && parts[1]) {
+    const seed = Number(parts[2]);
+    const steps = parts[3] === undefined ? 0 : Number(parts[3]);
+    if (Number.isInteger(seed) && Number.isInteger(steps) && steps >= 0 && steps <= 100_000) {
+      return { screen: 'paper', gameId: parts[1], seed, steps };
+    }
+    return { screen: 'game', gameId: parts[1] };
+  }
   if (parts[0] === 'room' && parts[1]) {
     const code = normalizeCode(decodeSafely(parts[1]));
     // 番号の形がおかしくても部屋の画面を出し、そこで「見つかりません」と伝える
@@ -61,6 +74,10 @@ export function routeToHash(route: Route): string {
       return `#/host/${route.gameId}`;
     case 'room':
       return `#/room/${route.code}`;
+    case 'sheet':
+      return `#/sheet/${route.gameId}`;
+    case 'paper':
+      return `#/paper/${route.gameId}/${route.seed}/${route.steps}`;
   }
 }
 

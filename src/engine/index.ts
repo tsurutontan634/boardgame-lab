@@ -7,3 +7,4 @@ export * from './simulate';
 export * from './insights';
 export * from './schema';
 export * from './edit';
+export * from './paper';

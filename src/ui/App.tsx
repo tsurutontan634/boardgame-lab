@@ -6,6 +6,8 @@ import { SoloPlay } from './SoloPlay';
 import { TestPage } from './TestPage';
 import { EditorPage } from './editor/EditorPage';
 import { CreateRoomPage } from './online/CreateRoomPage';
+import { PaperHost } from './paper/PaperHost';
+import { SheetPage } from './paper/SheetPage';
 import { RoomPage } from './online/RoomPage';
 import { routeToHash, useRoute } from './route';
 import { leaveSite, useGate } from './useGate';
@@ -33,8 +35,9 @@ export function App() {
   const playable = useMemo(() => (def ? !validateDef(def).some((i) => i.level === 'error') : false), [def]);
 
   // 開けない画面を指しているときは、ゲームのページを出す
-  // （サンプルの編集、エラーが残っているゲームの一人回しやテスト、部屋づくり）
-  const needsPlayable = route.screen === 'play' || route.screen === 'test' || route.screen === 'host';
+  // （サンプルの編集、エラーが残っているゲームの一人回しやテスト、部屋づくり、紙で遊ぶ画面）
+  const needsPlayable =
+    route.screen === 'play' || route.screen === 'test' || route.screen === 'host' || route.screen === 'paper' || route.screen === 'sheet';
   const screen = (route.screen === 'edit' && !mine) || (needsPlayable && !playable) ? 'game' : route.screen;
 
   return (
@@ -70,6 +73,11 @@ export function App() {
         {def && screen === 'edit' && <EditorPage key={def.id} def={def} />}
         {def && screen === 'host' && <CreateRoomPage key={def.id} def={def} />}
         {def && screen === 'test' && <TestPage key={`${def.id}/${versionOf(def)}`} def={def} editable={mine} />}
+        {def && screen === 'sheet' && <SheetPage key={`${def.id}/${versionOf(def)}`} def={def} />}
+        {def && screen === 'paper' && route.screen === 'paper' && (
+          // 山の並びや定義が変わったら、最初から進め直す
+          <PaperHost key={`${def.id}/${route.seed}/${versionOf(def)}`} def={def} seed={route.seed} steps={route.steps} />
+        )}
         {def && screen === 'play' && route.screen === 'play' && (
           // 人数や山札の並び、定義が変わったら、遊びの状態を作り直す
           <SoloPlay

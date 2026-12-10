@@ -159,6 +159,33 @@ export function GamePage({ def, mine }: Props) {
             部屋を作る準備へ
           </button>
         </section>
+
+        <section className="panel start">
+          <div className="stack-sm">
+            <h2>紙とペンで遊ぶ</h2>
+            <p className="small muted">
+              各自は印刷したシートに書き込みます。進行役の画面をスクリーンに映すと、山をめくって、出た効果を見せます。
+            </p>
+          </div>
+          <div className="start-form">
+            <button
+              type="button"
+              className="button"
+              disabled={errors.length > 0}
+              onClick={() => navigate({ screen: 'sheet', gameId: def.id })}
+            >
+              シートを印刷する
+            </button>
+            <button
+              type="button"
+              className="button is-primary"
+              disabled={errors.length > 0}
+              onClick={() => navigate({ screen: 'paper', gameId: def.id, seed: newSeed(), steps: 0 })}
+            >
+              進行役の画面を開く
+            </button>
+          </div>
+        </section>
       </div>
 
       <section className="stack">

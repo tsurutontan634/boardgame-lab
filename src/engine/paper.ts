@@ -1,0 +1,139 @@
+// 紙とペンで遊ぶときに使う文章と、印刷するシートの中身を、ゲーム定義から作る。
+// 進行役の画面とシートは、どちらもここで作ったものを並べるだけ。
+
+import { describeAction, describeCost, describeRules, timingLabel, PHASE_LABEL } from './describe';
+import { DEFAULT_STACK, usesEffectPile } from './engine';
+import type { CardDef, CounterDef, GameDef, PhaseDef, StackRule } from './types';
+
+function cardOf(def: GameDef, id: string): CardDef {
+  return def.cards.find((c) => c.id === id) ?? { id, name: id, copies: 0, effects: [] };
+}
+
+// ---------------------------------------------------------------------------
+// 進行役の画面
+// ---------------------------------------------------------------------------
+
+/** 効果の山から出たカード1種類ぶんの読み上げ。 */
+export interface RevealedGroup {
+  card: CardDef;
+  /** この手順で同じカードが何枚出たか。 */
+  count: number;
+  /** 印がある人が受け取る効果。出ても何も起きないカードなら空。 */
+  effects: string[];
+  /** 何回ぶん受け取るかの説明。1枚だけ出て、1回ぶんのときは null。 */
+  times: string | null;
+}
+
+/** 同じカードが count 枚出たとき、印がある人は何回ぶん受け取るか。 */
+export function describeTimes(stack: StackRule, count: number): string | null {
+  switch (stack) {
+    case 'single':
+      return count > 1 ? `${count}枚出たので、印がある人は${count}回ぶん（印の数は関係なし）` : null;
+    case 'match':
+      return count > 1 ? `${count}枚出たので、印の数だけ（多くても${count}回ぶん）` : null;
+    case 'multiply':
+      return count > 1 ? `${count}枚出たので、印1つにつき${count}回ぶん` : '印1つにつき1回ぶん';
+  }
+}
+
+/** 効果の山から出たカードを同じ種類ごとにまとめ、紙の人がすることを文章にする。 */
+export function describeRevealed(def: GameDef, cardIds: readonly string[]): RevealedGroup[] {
+  const trigger = def.phases.find((p): p is Extract<PhaseDef, { type: 'trigger' }> => p.type === 'trigger');
+  const stack = trigger?.stack ?? DEFAULT_STACK;
+  const order: string[] = [];
+  const counts = new Map<string, number>();
+  for (const id of cardIds) {
+    if (!counts.has(id)) order.push(id);
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return order.map((id) => {
+    const card = cardOf(def, id);
+    const count = counts.get(id)!;
+    const effects = card.effects.filter((e) => e.when === 'onReveal').map((e) => describeAction(def, e.action));
+    return { card, count, effects, times: effects.length > 0 ? describeTimes(stack, count) : null };
+  });
+}
+
+/** ゲームが終わったあと、各自が紙の上ですること。 */
+export function describeFinish(def: GameDef): string[] {
+  const lines: string[] = [];
+  const endCards = def.cards.filter((c) => c.copies > 0 && c.effects.some((e) => e.when === 'gameEnd'));
+  for (const card of endCards) {
+    const effects = card.effects.filter((e) => e.when === 'gameEnd').map((e) => describeAction(def, e.action));
+    lines.push(`「${card.name}」に印がある人：印1つにつき ${effects.join('、')}`);
+  }
+  const score = def.counters.find((c) => c.id === def.victory.counter)?.name ?? def.victory.counter;
+  lines.push(`${score}を数えて、シートの「最後の${score}」に書く。`);
+  const tiebreak = def.victory.tiebreak
+    ? (def.counters.find((c) => c.id === def.victory.tiebreak)?.name ?? def.victory.tiebreak)
+    : null;
+  lines.push(tiebreak ? `${score}がいちばん多い人の勝ち。同点なら${tiebreak}が多い人。` : `${score}がいちばん多い人の勝ち。`);
+  return lines;
+}
+
+// ---------------------------------------------------------------------------
+// 印刷するシート
+// ---------------------------------------------------------------------------
+
+/** 記録欄の行数の上限。これより長いゲームは、裏や別の紙に続けてもらう。 */
+export const SHEET_MAX_ROUNDS = 16;
+/** 印の欄の数の上限。 */
+export const SHEET_MAX_MARKS = 8;
+
+export interface SheetCard {
+  card: CardDef;
+  /** 選ぶたびに1つぬる印の欄の数。 */
+  marks: number;
+  /** コスト。無料なら null。 */
+  cost: string | null;
+  effects: { when: string; text: string }[];
+}
+
+export interface Sheet {
+  title: string;
+  cards: SheetCard[];
+  counters: CounterDef[];
+  /** 記録欄のラウンド数。 */
+  rounds: number;
+  /** 決めたラウンド数が記録欄より多いか、ラウンド数で終わらないゲームなら true。 */
+  roundsOpen: boolean;
+  /** 1ラウンドの流れ（短い見出し）。 */
+  flow: string[];
+  /** ルールの全文。シートの下に小さく載せる。 */
+  rules: { heading: string; numbered: boolean; lines: string[] }[];
+  /** 勝敗を決める数値の名前。 */
+  scoreName: string;
+  /** 「選んだカード」の列の見出し。 */
+  pickLabel: string;
+}
+
+/** ゲーム定義から、各自が書き込むシートの中身を作る。 */
+export function buildSheet(def: GameDef): Sheet {
+  const twoPiles = usesEffectPile(def);
+  const cards: SheetCard[] = def.cards
+    .filter((c) => c.copies > 0)
+    .map((card) => ({
+      card,
+      // 効果の山のゲームでは、場に出る回数（＝枚数）より多くは選べない。
+      // 山を切り直すゲームでは同じカードが何度も出るので、少ない種類にも3つは用意する。
+      marks: Math.min(SHEET_MAX_MARKS, twoPiles ? card.copies : Math.max(3, card.copies)),
+      cost: card.cost && card.cost.amount > 0 ? describeCost(def, card) : null,
+      effects: card.effects.map((e) => ({ when: timingLabel(e.when), text: describeAction(def, e.action) })),
+    }));
+
+  const wanted = def.end.rounds;
+  const rounds = Math.min(SHEET_MAX_ROUNDS, wanted ?? 12);
+  const score = def.counters.find((c) => c.id === def.victory.counter);
+
+  return {
+    title: def.name.trim() || '名前のないゲーム',
+    cards,
+    counters: def.counters,
+    rounds,
+    roundsOpen: wanted === undefined || wanted > SHEET_MAX_ROUNDS,
+    flow: def.phases.map((p) => PHASE_LABEL[p.type]),
+    rules: describeRules(def),
+    scoreName: score?.name ?? def.victory.counter,
+    pickLabel: twoPiles ? '印を付けたカード' : '取ったカード',
+  };
+}

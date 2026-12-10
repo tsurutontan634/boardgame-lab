@@ -1,0 +1,496 @@
+/* 紙とペンで遊ぶ：進行役の画面と、印刷するシート。 */
+
+/* ---------- 進行役の画面 ---------- */
+
+/* 遠くからでも読めるように、文字とカードを大きめにする */
+.paper-host:fullscreen {
+  padding: 16px 24px;
+  overflow: auto;
+  background: var(--paper);
+}
+.paper-link {
+  margin-left: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.paper-stage {
+  display: flex;
+  min-height: 380px;
+  padding: 6px 2px 10px;
+}
+.paper-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+}
+.paper-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 20px;
+}
+.paper-title {
+  margin: 0;
+  color: var(--felt-ink);
+  font-family: var(--font-card);
+  font-size: clamp(26px, 3.6vw, 46px);
+  font-weight: 500;
+  line-height: 1.3;
+}
+.paper-sub {
+  max-width: none;
+  margin: 0;
+  color: var(--felt-ink);
+  font-size: clamp(16px, 1.7vw, 22px);
+  line-height: 1.7;
+}
+.paper-list {
+  margin: 0;
+  padding-left: 1.5em;
+  color: var(--felt-ink);
+  font-size: clamp(16px, 1.7vw, 22px);
+  line-height: 1.9;
+}
+.paper-list a {
+  color: inherit;
+}
+.paper-clock {
+  color: var(--felt-ink);
+  font-size: clamp(24px, 3.4vw, 44px);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.paper-clock.is-idle {
+  color: var(--felt-muted);
+  font-size: 16px;
+  font-weight: 500;
+}
+.paper-clock.is-soon {
+  color: #f6d365;
+}
+.paper-clock.is-over {
+  color: #ffb3a6;
+}
+
+.paper-cards {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 20px 18px;
+  margin: 0;
+  padding: 6px 0 4px;
+}
+/* カードの中にも li があるので、直下だけを指す */
+.paper-cards > li {
+  display: flex;
+  width: 210px;
+  min-width: 0;
+}
+.paper-cards > li > .gcard {
+  width: 100%;
+}
+.paper-cards.is-small > li {
+  width: 168px;
+}
+
+/* 効果の山から出たカード：カードの横に、印がある人のすることを書く */
+.paper-calls {
+  list-style: none;
+  display: grid;
+  gap: 12px 16px;
+  margin: 0;
+  padding: 4px 0;
+}
+.paper-calls.is-few {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+}
+/* 種類が多いときは、小さい札にして1画面に収める */
+.paper-calls.is-many {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+  gap: 10px 12px;
+}
+.paper-calls > li {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  min-width: 0;
+  padding: 8px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.22);
+}
+.paper-calls.is-many > li {
+  align-items: center;
+  padding: 8px 10px;
+}
+.paper-calls > li > .gcard {
+  flex: none;
+  width: 148px;
+}
+.paper-calls > li > .mini-card {
+  width: 46px;
+  height: 58px;
+  border-top-width: 10px;
+}
+.paper-calls > li > .mini-card .mini-card-art {
+  font-size: 26px;
+}
+.paper-calls > li.is-quiet {
+  background: rgba(0, 0, 0, 0.1);
+}
+.paper-calls > li.is-quiet .gcard,
+.paper-calls > li.is-quiet .mini-card {
+  opacity: 0.7;
+}
+.paper-call {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  color: var(--felt-ink);
+  line-height: 1.4;
+}
+.paper-call b {
+  color: #f6d365;
+  font-size: 17px;
+}
+.is-many .paper-call b {
+  font-size: 15px;
+}
+.is-quiet .paper-call b {
+  color: var(--felt-muted);
+}
+.paper-x {
+  margin-left: 6px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #1b1b1b;
+  color: #fff;
+  font-size: 13px;
+}
+.paper-effect {
+  font-size: clamp(20px, 2.2vw, 28px);
+  font-weight: 700;
+}
+.is-many .paper-effect {
+  font-size: 19px;
+}
+.paper-times {
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: #f2c94c;
+  color: #3a2c05;
+  font-size: 15px;
+  font-weight: 700;
+}
+.is-many .paper-times {
+  font-size: 12.5px;
+}
+.paper-none {
+  color: var(--felt-muted);
+  font-size: 15px;
+}
+
+.paper-timer-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.paper-timer-label {
+  font-size: 14px;
+  color: var(--muted);
+}
+.paper-timer-controls select {
+  height: 2.75rem;
+}
+.paper-confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.paper-note {
+  max-width: none;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+@media (max-width: 40rem) {
+  .paper-stage {
+    min-height: 0;
+  }
+  .paper-cards > li,
+  .paper-cards.is-small > li {
+    width: calc(50% - 9px);
+  }
+  .paper-calls > li > .gcard {
+    width: 132px;
+  }
+  .paper-effect,
+  .is-many .paper-effect {
+    font-size: 17px;
+  }
+}
+
+/* ---------- 印刷するシート ---------- */
+
+.sheet-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+.sheet-scroll {
+  overflow-x: auto;
+  padding: 2px 2px 12px;
+}
+/* 紙は、画面の明暗設定にかかわらず白地に黒で見せる（印刷したときと同じ見た目） */
+.sheet {
+  width: 210mm;
+  min-height: 297mm;
+  margin: 0 auto;
+  padding: 10mm;
+  border: 1px solid #c9cfda;
+  background: #fff;
+  color: #111;
+  font-family: var(--font-body);
+  font-size: 9.5pt;
+  line-height: 1.4;
+  box-shadow: 0 6px 18px -10px rgba(0, 0, 0, 0.4);
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+.sheet-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8mm;
+  padding-bottom: 2mm;
+  margin-bottom: 4mm;
+  border-bottom: 0.7mm solid #111;
+}
+.sheet-title {
+  margin: 0;
+  font-family: var(--font-card);
+  font-size: 17pt;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.sheet-name {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2mm;
+  font-size: 9pt;
+  white-space: nowrap;
+}
+.sheet-line {
+  display: inline-block;
+  width: 58mm;
+  border-bottom: 0.3mm solid #111;
+}
+.sheet-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 5mm;
+  align-items: start;
+}
+.sheet-block {
+  min-width: 0;
+}
+.sheet-h {
+  margin: 0 0 1.5mm;
+  font-size: 9pt;
+  font-weight: 700;
+}
+.sheet-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: auto;
+}
+.sheet-table th,
+.sheet-table td {
+  padding: 1mm 1.5mm;
+  border: 0.3mm solid #333;
+  text-align: left;
+  vertical-align: middle;
+  font-weight: 400;
+}
+.sheet-table thead th {
+  background: #eceef2;
+  font-size: 8pt;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sheet-card {
+  display: flex;
+  align-items: center;
+  gap: 1.5mm;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sheet-art {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 6mm;
+  height: 6mm;
+  font-size: 12pt;
+  line-height: 1;
+}
+.sheet-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 1mm;
+}
+.sheet-cost {
+  display: block;
+  font-size: 7pt;
+  font-weight: 400;
+  color: #333;
+}
+.sheet-effect {
+  display: block;
+}
+.sheet-when {
+  display: inline-block;
+  margin-right: 1mm;
+  padding: 0 1mm;
+  border: 0.2mm solid #555;
+  border-radius: 1mm;
+  color: #333;
+  font-size: 7pt;
+  white-space: nowrap;
+}
+.sheet-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1mm;
+  width: 20mm;
+}
+.sheet-box {
+  display: inline-block;
+  width: 4.2mm;
+  height: 4.2mm;
+  border: 0.3mm solid #111;
+  border-radius: 0.7mm;
+}
+.sheet-rounds td,
+.sheet-rounds tbody th {
+  height: 7.6mm;
+}
+.sheet-table .is-narrow {
+  width: 7mm;
+  text-align: center;
+  font-weight: 700;
+}
+.sheet-table .is-num {
+  width: 15mm;
+  text-align: center;
+}
+.sheet-rounds .is-start td,
+.sheet-rounds .is-start th {
+  background: #f5f6f8;
+  color: #333;
+}
+.sheet-small {
+  margin: 1.5mm 0 0;
+  max-width: none;
+  font-size: 7.5pt;
+  color: #333;
+}
+.sheet-final {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3mm;
+  margin-top: 4mm;
+  font-size: 10pt;
+  font-weight: 700;
+}
+.sheet-final-box {
+  display: inline-block;
+  width: 30mm;
+  height: 13mm;
+  border: 0.7mm solid #111;
+  border-radius: 1.5mm;
+}
+.sheet-rules {
+  margin-top: 5mm;
+  padding-top: 3mm;
+  border-top: 0.3mm solid #333;
+  font-size: 8.5pt;
+  line-height: 1.55;
+}
+.sheet-rule-cols {
+  columns: 2;
+  column-gap: 7mm;
+}
+.sheet-rule {
+  break-inside: avoid;
+  margin-bottom: 2mm;
+}
+.sheet-rule h4 {
+  margin: 0;
+  font-size: 9pt;
+  font-weight: 700;
+}
+.sheet-rule ol,
+.sheet-rule ul {
+  margin: 0;
+  padding-left: 4.5mm;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 10mm;
+}
+@media print {
+  html,
+  body {
+    background: #fff;
+  }
+  .topbar,
+  .no-print {
+    display: none !important;
+  }
+  .main {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+  .sheet-scroll {
+    overflow: visible;
+    padding: 0;
+  }
+  .sheet {
+    width: auto;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+  }
+  .sheet-table thead th,
+  .sheet-rounds .is-start td,
+  .sheet-rounds .is-start th {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
