@@ -11,12 +11,14 @@ export const sampleVillage: GameDef = {
     '共通の山札から毎ラウンド3枚が公開される。全員が同時に1枚を選んで自分の村に置き、10ラウンド後の得点を競う。',
   players: { min: 2, max: null },
   counters: [
-    { id: 'coin', name: 'コイン', initial: 2 },
-    { id: 'point', name: '得点', initial: 0 },
+    { id: 'coin', name: 'コイン', initial: 2, token: 'coin' },
+    { id: 'point', name: '得点', initial: 0, token: 'star' },
   ],
   cards: [
     {
       id: 'field',
+      icon: '🌾',
+      color: 'green',
       name: '畑',
       copies: 6,
       tags: ['生産'],
@@ -24,6 +26,8 @@ export const sampleVillage: GameDef = {
     },
     {
       id: 'market',
+      icon: '🛒',
+      color: 'green',
       name: '市場',
       copies: 4,
       cost: { counter: 'coin', amount: 3 },
@@ -32,6 +36,8 @@ export const sampleVillage: GameDef = {
     },
     {
       id: 'peddler',
+      icon: '🎒',
+      color: 'red',
       name: '行商人',
       copies: 3,
       tags: ['人物'],
@@ -39,6 +45,8 @@ export const sampleVillage: GameDef = {
     },
     {
       id: 'workshop',
+      icon: '🔨',
+      color: 'blue',
       name: '工房',
       copies: 4,
       cost: { counter: 'coin', amount: 4 },
@@ -47,6 +55,8 @@ export const sampleVillage: GameDef = {
     },
     {
       id: 'trading-post',
+      icon: '💱',
+      color: 'blue',
       name: '交易所',
       copies: 3,
       cost: { counter: 'coin', amount: 2 },
@@ -57,6 +67,8 @@ export const sampleVillage: GameDef = {
     },
     {
       id: 'festival',
+      icon: '🏮',
+      color: 'yellow',
       name: '祭り',
       copies: 4,
       cost: { counter: 'coin', amount: 1 },
@@ -65,6 +77,8 @@ export const sampleVillage: GameDef = {
     },
     {
       id: 'monument',
+      icon: '🗿',
+      color: 'blue',
       name: '記念碑',
       copies: 3,
       cost: { counter: 'coin', amount: 6 },
@@ -73,6 +87,8 @@ export const sampleVillage: GameDef = {
     },
     {
       id: 'collector',
+      icon: '🔍',
+      color: 'red',
       name: '収集家',
       copies: 3,
       cost: { counter: 'coin', amount: 3 },
@@ -83,6 +99,8 @@ export const sampleVillage: GameDef = {
     },
     {
       id: 'vault',
+      icon: '🔐',
+      color: 'blue',
       name: '金庫',
       copies: 3,
       cost: { counter: 'coin', amount: 2 },
@@ -96,6 +114,8 @@ export const sampleVillage: GameDef = {
     },
     {
       id: 'guild',
+      icon: '🤝',
+      color: 'red',
       name: '組合',
       copies: 3,
       cost: { counter: 'coin', amount: 3 },

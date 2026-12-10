@@ -33,10 +33,18 @@ export interface GameDef {
   victory: VictoryDef;
 }
 
+/** 駒やカードの色。木のコマによくある色から選ぶ。 */
+export type PaletteColor = 'red' | 'blue' | 'green' | 'yellow' | 'purple' | 'orange' | 'pink' | 'gray';
+
+/** 数値を表すトークンの形。 */
+export type TokenKind = 'coin' | 'star' | 'heart' | 'cube' | 'gem';
+
 export interface CounterDef {
   id: string;
   name: string;
   initial: number;
+  /** 画面で使うトークンの形。省略すると四角いコマ。動きには影響しない。 */
+  token?: TokenKind;
 }
 
 export interface CardDef {
@@ -48,6 +56,10 @@ export interface CardDef {
   cost?: { counter: string; amount: number };
   tags?: string[];
   effects: CardEffect[];
+  /** カードの絵として使う絵文字1つ。動きには影響しない。 */
+  icon?: string;
+  /** カードの帯の色。動きには影響しない。 */
+  color?: PaletteColor;
 }
 
 /** 効果の「いつ」。 */
@@ -56,7 +68,7 @@ export type Timing =
   | 'onAcquire'
   /** 効果処理フェーズのたび。 */
   | 'everyRound'
-  /** 選んだあと、最初の効果処理フェーズで一度だけ。 */
+  /** 選んだあと、最初の効果処理フェーズで1回だけ。 */
   | 'onceNext'
   /** ゲーム終了時。 */
   | 'gameEnd';
@@ -84,7 +96,7 @@ export type Amount =
 export type PhaseDef =
   /** 場のカードを捨て札にして、共通の山札から count 枚めくる。 */
   | { type: 'reveal'; count: number }
-  /** 各自の場のカードの「毎ラウンド」「次に一度だけ」の効果を処理する。 */
+  /** 各自の場のカードの「毎ラウンド」「次に1回だけ」の効果を処理する。 */
   | { type: 'resolve' }
   /**
    * 全員が同時に、場から1枚選ぶかパスする。
@@ -114,7 +126,7 @@ export interface CardInstance {
   uid: number;
   cardId: string;
   acquiredRound: number;
-  /** 「次に一度だけ」の効果を処理済みか。 */
+  /** 「次に1回だけ」の効果を処理済みか。 */
   onceDone: boolean;
 }
 

@@ -144,7 +144,7 @@ describe('効果のタイミング', () => {
     expect(s.players[0].counters.coin).toBe(1);
   });
 
-  it('「次の効果処理で一度だけ」は一度しか効かない', () => {
+  it('「次に1回だけ」は1回しか効かない', () => {
     const def = makeDef({
       cards: [
         card('a', {

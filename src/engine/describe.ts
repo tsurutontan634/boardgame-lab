@@ -6,7 +6,7 @@ import type { Action, CardDef, CardEffect, GameDef, PhaseDef, Timing } from './t
 const TIMING_LABEL: Record<Timing, string> = {
   onAcquire: '選んだとき',
   everyRound: '毎ラウンド',
-  onceNext: '次の効果処理で一度だけ',
+  onceNext: '次に1回だけ',
   gameEnd: 'ゲーム終了時',
 };
 
@@ -58,7 +58,7 @@ export function describePhase(def: GameDef, phase: PhaseDef): string {
     case 'reveal':
       return `場に残っているカードを捨て札にし、共通の山札から${phase.count}枚めくって場に並べる。`;
     case 'resolve':
-      return '各自、自分の場のカードの「毎ラウンド」と「次の効果処理で一度だけ」の効果を、置いた順に処理する。';
+      return '各自、自分の場のカードの「毎ラウンド」と「次に1回だけ」の効果を、置いた順に処理する。';
     case 'choose': {
       const pass = phase.pass
         ? `選ばずにパスしてもよい（パスすると${name(def, phase.pass.counter)}${signed(phase.pass.amount)}）。`

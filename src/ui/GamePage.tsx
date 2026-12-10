@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { describeRules, validateDef, type GameDef } from '../engine';
-import { CardView } from './CardView';
 import { navigate, newSeed, routeToHash } from './route';
+import { GameCard } from './table/GameCard';
 
 /** 一人回しで選べる人数。全員分を一人で操作するので、多すぎない範囲にしている。 */
 const SOLO_MAX = 8;
@@ -103,7 +103,7 @@ export function GamePage({ def }: { def: GameDef }) {
         <h2>カード一覧</h2>
         <div className="card-grid">
           {def.cards.map((card) => (
-            <CardView key={card.id} def={def} card={card} showCopies />
+            <GameCard key={card.id} def={def} card={card} footer={`山札に${card.copies}枚`} />
           ))}
         </div>
       </section>

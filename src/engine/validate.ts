@@ -97,7 +97,7 @@ export function validateDef(def: GameDef): Issue[] {
 
   const needsResolve = def.cards.some((c) => c.effects.some((e) => e.when === 'everyRound' || e.when === 'onceNext'));
   if (needsResolve && !hasResolve) {
-    warning('phases', '「毎ラウンド」「次に一度だけ」の効果を持つカードがありますが、効果を処理するフェーズがありません。');
+    warning('phases', '「毎ラウンド」「次に1回だけ」の効果を持つカードがありますが、効果を処理するフェーズがありません。');
   }
 
   // --- 終了条件 ---
