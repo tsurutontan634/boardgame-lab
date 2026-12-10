@@ -142,6 +142,16 @@
   font-size: 42px;
   line-height: 1;
 }
+.gcard-art {
+  overflow: hidden;
+}
+/* 絵文字の代わりに画像を使うとき */
+.card-art-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 .gcard-name {
   font-family: var(--font-card);
   font-size: 20px;
@@ -295,6 +305,30 @@
 }
 .is-sm .per .qty {
   font-size: 12px;
+}
+
+/* 表や一覧の中で使う、ごく小さな札 */
+.mini-card {
+  --cc: var(--pc);
+  display: inline-flex;
+  flex: none;
+  flex-direction: column;
+  width: 34px;
+  height: 44px;
+  border: 1px solid var(--card-line);
+  border-top: 8px solid var(--cc);
+  border-radius: 5px;
+  background: var(--card-paper);
+  box-shadow: 0 1px 0 #c7bca2, 0 3px 5px -2px rgba(0, 0, 0, 0.3);
+  overflow: hidden;
+}
+.mini-card-art {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 0;
+  font-size: 19px;
+  line-height: 1;
 }
 
 /* ---------- 遊ぶ画面の骨組み ---------- */

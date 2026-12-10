@@ -2,6 +2,7 @@ import { findGame } from '../games';
 import { GamePage } from './GamePage';
 import { Home } from './Home';
 import { SoloPlay } from './SoloPlay';
+import { TestPage } from './TestPage';
 import { routeToHash, useRoute } from './route';
 
 export function App() {
@@ -29,6 +30,7 @@ export function App() {
           </div>
         )}
         {route.screen === 'game' && def && <GamePage def={def} />}
+        {route.screen === 'test' && def && <TestPage key={def.id} def={def} />}
         {route.screen === 'play' && def && (
           // 人数や山札の並びが変わったら、遊びの状態を作り直す
           <SoloPlay key={`${def.id}/${route.players}/${route.seed}`} def={def} players={route.players} seed={route.seed} />

@@ -58,6 +58,11 @@ export interface CardDef {
   effects: CardEffect[];
   /** カードの絵として使う絵文字1つ。動きには影響しない。 */
   icon?: string;
+  /**
+   * カードの絵として使う画像の場所（URL）。あれば絵文字の代わりに表示する。
+   * 動きには影響しない。自作のイラストや写真に差し替えるための項目。
+   */
+  image?: string;
   /** カードの帯の色。動きには影響しない。 */
   color?: PaletteColor;
 }
@@ -171,11 +176,23 @@ export interface GameState {
   discard: string[];
   players: PlayerState[];
   status: 'playing' | 'ended';
+  /** 終わった理由（人が読む文）。 */
   endReason: string | null;
+  /** 終わった理由の種類。集計に使う。 */
+  endCode: EndCode | null;
   ranking: RankingEntry[] | null;
   log: LogEntry[];
   nextUid: number;
+  /** true のあいだは記録（log）を残さない。自動プレイで大量に回すときに使う。 */
+  quiet?: boolean;
 }
+
+/**
+ * ゲームが終わった理由の種類。
+ * rounds: 決めたラウンド数が終わった / counter: 誰かの数値が目標に届いた /
+ * deck: 山札が尽きた / limit: 終わらないので安全装置で打ち切った。
+ */
+export type EndCode = 'rounds' | 'counter' | 'deck' | 'limit';
 
 // ---------------------------------------------------------------------------
 // 定義チェックの結果

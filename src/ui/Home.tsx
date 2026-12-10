@@ -12,7 +12,7 @@ function meta(def: GameDef): string {
 
 const STEPS: { title: string; body: string; done: boolean }[] = [
   { title: '核と一人回し', body: 'ゲーム定義を読んで動くエンジンと、全員分を自分で操作する一人回し。', done: true },
-  { title: '自動テスト', body: 'コンピュータに数百回遊ばせて、強すぎる選び方や選ばれないカードを数値で見る。', done: false },
+  { title: '自動テスト', body: 'ボットに何百回も遊ばせて、強すぎるカードや選ばれないカード、終わらない展開を見つける。', done: true },
   { title: 'エディタ', body: '部品を画面で選び、カードや数値を入力して自分のゲームを作る。', done: false },
   { title: 'オンライン対戦', body: 'ルームのURLを共有し、各自の端末から同じゲームに参加する。', done: false },
 ];
@@ -22,7 +22,7 @@ export function Home() {
     <div className="stack-lg">
       <section className="stack">
         <h1>ゲーム一覧</h1>
-        <p className="lead">ゲームを開くと、ルールとカードを確かめてから一人回しで試せます。</p>
+        <p className="lead">ゲームを開くと、ルールとカードを確かめてから、一人回しやボットのテストで試せます。</p>
         <ul className="game-list">
           {games.map((def) => (
             <li key={def.id}>

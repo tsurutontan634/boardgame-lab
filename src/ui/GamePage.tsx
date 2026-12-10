@@ -27,34 +27,53 @@ export function GamePage({ def }: { def: GameDef }) {
         <p className="lead">{def.summary}</p>
       </section>
 
-      <section className="panel start">
-        <div className="stack-sm">
-          <h2>一人回しで試す</h2>
-          <p className="small muted">全員分を自分で操作して、ゲームの流れを確かめます。</p>
-        </div>
-        <form
-          className="start-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            navigate({ screen: 'play', gameId: def.id, players, seed: newSeed() });
-          }}
-        >
-          <label htmlFor="solo-players">人数</label>
-          <select id="solo-players" value={players} onChange={(e) => setPlayers(Number(e.target.value))}>
-            {counts.map((n) => (
-              <option key={n} value={n}>
-                {n}人
-              </option>
-            ))}
-          </select>
-          <button type="submit" className="button is-primary" disabled={errors.length > 0}>
-            一人回しを始める
+      <div className="start-grid">
+        <section className="panel start">
+          <div className="stack-sm">
+            <h2>一人回しで試す</h2>
+            <p className="small muted">全員分を自分で操作して、ゲームの流れを確かめます。</p>
+          </div>
+          <form
+            className="start-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              navigate({ screen: 'play', gameId: def.id, players, seed: newSeed() });
+            }}
+          >
+            <label htmlFor="solo-players">人数</label>
+            <select id="solo-players" value={players} onChange={(e) => setPlayers(Number(e.target.value))}>
+              {counts.map((n) => (
+                <option key={n} value={n}>
+                  {n}人
+                </option>
+              ))}
+            </select>
+            <button type="submit" className="button is-primary" disabled={errors.length > 0}>
+              一人回しを始める
+            </button>
+          </form>
+          {errors.length > 0 && (
+            <p className="small issue-text is-error">定義にエラーがあるため始められません。下の指摘を直してください。</p>
+          )}
+        </section>
+
+        <section className="panel start">
+          <div className="stack-sm">
+            <h2>ボットにテストしてもらう</h2>
+            <p className="small muted">
+              コンピュータが何百回も遊んで、強すぎるカードや、終わらない展開がないかを報告します。
+            </p>
+          </div>
+          <button
+            type="button"
+            className="button is-primary"
+            disabled={errors.length > 0}
+            onClick={() => navigate({ screen: 'test', gameId: def.id })}
+          >
+            テストの準備へ
           </button>
-        </form>
-        {errors.length > 0 && (
-          <p className="small issue-text is-error">定義にエラーがあるため始められません。下の指摘を直してください。</p>
-        )}
-      </section>
+        </section>
+      </div>
 
       <section className="stack">
         <h2>定義チェック</h2>

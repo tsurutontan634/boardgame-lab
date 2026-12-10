@@ -3,6 +3,9 @@
 // 外から呼ぶ関数（createGame / submitChoice / clearChoice / resolveChoices）は
 // 元の状態を書き換えず、新しい状態を返す。画面にも乱数以外の環境にも依存しないので、
 // ブラウザでもサーバーでも、自動プレイの大量実行でも同じように動く。
+//
+// 自動プレイは何万ラウンドも回すので、状態を直接書き換えて進める入口
+// （applyChoicesInPlace）も用意している。どちらの入口も、中で動くルールは同じ。
 
 import { shuffle } from './rng';
 import type {
@@ -11,6 +14,7 @@ import type {
   CardDef,
   CardInstance,
   Choice,
+  EndCode,
   GameDef,
   GameState,
   PhaseDef,
@@ -25,8 +29,18 @@ export const MAX_ROUNDS = 500;
 // 定義を引くための小さな関数
 // ---------------------------------------------------------------------------
 
+// カードを id で引く表。定義ごとに一度だけ作る。
+// 定義は書き換えない前提（内容を変えるときは、新しいオブジェクトを作る）。
+const cardIndexes = new WeakMap<GameDef, Map<string, CardDef>>();
+
 export function getCard(def: GameDef, cardId: string): CardDef {
-  const card = def.cards.find((c) => c.id === cardId);
+  let index = cardIndexes.get(def);
+  if (!index) {
+    index = new Map();
+    for (const c of def.cards) if (!index.has(c.id)) index.set(c.id, c);
+    cardIndexes.set(def, index);
+  }
+  const card = index.get(cardId);
   if (!card) throw new Error(`カード「${cardId}」が定義にありません`);
   return card;
 }
@@ -43,7 +57,17 @@ export function currentPhase(def: GameDef, state: GameState): PhaseDef | null {
 // ゲームの開始
 // ---------------------------------------------------------------------------
 
-export function createGame(def: GameDef, playerNames: string[], seed: number): GameState {
+export interface CreateOptions {
+  /** 記録（log）を残さない。自動プレイ用。 */
+  quiet?: boolean;
+}
+
+export function createGame(
+  def: GameDef,
+  playerNames: string[],
+  seed: number,
+  options: CreateOptions = {},
+): GameState {
   const cards: string[] = [];
   for (const card of def.cards) {
     for (let i = 0; i < card.copies; i++) cards.push(card.id);
@@ -69,12 +93,37 @@ export function createGame(def: GameDef, playerNames: string[], seed: number): G
     })),
     status: 'playing',
     endReason: null,
+    endCode: null,
     ranking: null,
     log: [],
     nextUid: 1,
   };
+  if (options.quiet) state.quiet = true;
   run(def, state);
   return state;
+}
+
+/** 状態の写しを作る。写しを書き換えても元は変わらない。 */
+export function cloneState(s: GameState): GameState {
+  return {
+    ...s,
+    deck: s.deck.slice(),
+    field: s.field.slice(),
+    discard: s.discard.slice(),
+    players: s.players.map(clonePlayer),
+    ranking: s.ranking ? s.ranking.map((r) => ({ ...r })) : null,
+    // 記録の1行1行は書き換えないので、並びだけ写す
+    log: s.log.slice(),
+  };
+}
+
+function clonePlayer(p: PlayerState): PlayerState {
+  return {
+    ...p,
+    counters: { ...p.counters },
+    tableau: p.tableau.map((inst) => ({ ...inst })),
+    choice: p.choice ? { ...p.choice } : null,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -104,7 +153,13 @@ export function choiceOptions(def: GameDef, state: GameState, player: number): C
 }
 
 export function isLegalChoice(def: GameDef, state: GameState, player: number, choice: Choice): boolean {
-  return choiceOptions(def, state, player).some((o) => o.legal && sameChoice(o.choice, choice));
+  if (state.status !== 'playing' || state.awaiting !== 'choices') return false;
+  const p = state.players[player];
+  if (!p) return false;
+  if (choice.type === 'pass') return true;
+  const cardId = state.field[choice.fieldIndex];
+  if (cardId === undefined) return false;
+  return canAfford(p, getCard(def, cardId));
 }
 
 export function sameChoice(a: Choice, b: Choice): boolean {
@@ -116,13 +171,13 @@ export function sameChoice(a: Choice, b: Choice): boolean {
 export function submitChoice(def: GameDef, state: GameState, player: number, choice: Choice): GameState {
   if (!state.players[player]) throw new Error(`プレイヤー ${player + 1} はいません`);
   if (!isLegalChoice(def, state, player, choice)) throw new Error('その選択はできません');
-  const next = structuredClone(state);
-  next.players[player].choice = choice;
+  const next = cloneState(state);
+  next.players[player].choice = { ...choice };
   return next;
 }
 
 export function clearChoice(state: GameState, player: number): GameState {
-  const next = structuredClone(state);
+  const next = cloneState(state);
   next.players[player].choice = null;
   return next;
 }
@@ -136,25 +191,87 @@ export function resolveChoices(def: GameDef, state: GameState): GameState {
   if (!allChosen(state)) throw new Error('まだ全員が選び終えていません');
   const phase = currentPhase(def, state);
   if (!phase || phase.type !== 'choose') throw new Error('いまは選ぶフェーズではありません');
+  const s = cloneState(state);
+  resolveInPlace(def, s, phase);
+  return s;
+}
 
-  const s = structuredClone(state);
+// ---------------------------------------------------------------------------
+// 自動プレイ用の入口
+// ---------------------------------------------------------------------------
+
+/** 自動プレイが集計に使う窓口。カードの効果を処理するたびに呼ばれる。 */
+export interface Observer {
+  /** カードの効果を1つ処理した。did が false なら、条件を満たさず何も起きなかった。 */
+  attempt?(player: number, cardId: string, did: boolean): void;
+  /** カードの効果で数値が動いた。 */
+  change?(player: number, cardId: string, counter: string, delta: number): void;
+}
+
+/**
+ * 全員分の選択を渡して1ラウンド進める。渡した状態を直接書き換える。
+ * 写しを作らないぶん速いので、自動プレイで使う。
+ */
+export function applyChoicesInPlace(
+  def: GameDef,
+  s: GameState,
+  choices: readonly Choice[],
+  observer?: Observer,
+): void {
+  const phase = currentPhase(def, s);
+  if (s.status !== 'playing' || s.awaiting !== 'choices' || !phase || phase.type !== 'choose') {
+    throw new Error('いまは選ぶフェーズではありません');
+  }
+  if (choices.length !== s.players.length) throw new Error('選択の数が人数と合っていません');
+  for (let i = 0; i < choices.length; i++) {
+    if (!isLegalChoice(def, s, i, choices[i])) throw new Error('その選択はできません');
+  }
+  for (let i = 0; i < choices.length; i++) s.players[i].choice = choices[i];
+  resolveInPlace(def, s, phase, observer);
+}
+
+/**
+ * いまゲームが終わったとしたら、そのプレイヤーの数値はいくつになるか。
+ * 「ゲーム終了時」の効果を先取りして数える。状態は変えない。
+ */
+export function projectedCounters(def: GameDef, state: GameState, player: number): Record<string, number> {
+  const p = state.players[player];
+  if (state.status === 'ended') return { ...p.counters };
+  const copy: GameState = { ...state, players: [clonePlayer(p)], log: [], quiet: true };
+  applyGameEndEffects(def, copy);
+  return copy.players[0].counters;
+}
+
+// ---------------------------------------------------------------------------
+// 進行（ここから下は状態を直接書き換える内部関数）
+// ---------------------------------------------------------------------------
+
+/** 全員の選択（各自の choice）を処理し、次に入力が必要になるところまで進める。 */
+function resolveInPlace(
+  def: GameDef,
+  s: GameState,
+  phase: Extract<PhaseDef, { type: 'choose' }>,
+  obs?: Observer,
+): void {
   // 互いの選択は影響しない：同じカードを何人が選んでも、各自が自分の場に置く。
   s.players.forEach((p, pi) => {
     const choice = p.choice!;
     if (choice.type === 'pass') {
-      if (phase.pass) {
-        const gained = addCounter(p, phase.pass.counter, phase.pass.amount);
-        log(s, pi, `パス：${counterName(def, phase.pass.counter)} ${signed(gained)}`);
+      const pass = phase.pass;
+      if (pass) {
+        const gained = addCounter(p, pass.counter, pass.amount);
+        log(s, pi, () => `パス：${counterName(def, pass.counter)} ${signed(gained)}`);
       } else {
-        log(s, pi, 'パス');
+        log(s, pi, () => 'パス');
       }
     } else {
       const card = getCard(def, s.field[choice.fieldIndex]);
-      if (card.cost && card.cost.amount > 0) {
-        addCounter(p, card.cost.counter, -card.cost.amount);
-        log(s, pi, `「${card.name}」を選ぶ（${counterName(def, card.cost.counter)} ${signed(-card.cost.amount)}）`);
+      const cost = card.cost;
+      if (cost && cost.amount > 0) {
+        addCounter(p, cost.counter, -cost.amount);
+        log(s, pi, () => `「${card.name}」を選ぶ（${counterName(def, cost.counter)} ${signed(-cost.amount)}）`);
       } else {
-        log(s, pi, `「${card.name}」を選ぶ`);
+        log(s, pi, () => `「${card.name}」を選ぶ`);
       }
       const instance: CardInstance = {
         uid: s.nextUid++,
@@ -164,7 +281,7 @@ export function resolveChoices(def: GameDef, state: GameState): GameState {
       };
       p.tableau.push(instance);
       for (const effect of card.effects) {
-        if (effect.when === 'onAcquire') applyAction(def, s, pi, card, effect.action);
+        if (effect.when === 'onAcquire') applyAction(def, s, pi, card, effect.action, obs);
       }
     }
     p.choice = null;
@@ -172,28 +289,23 @@ export function resolveChoices(def: GameDef, state: GameState): GameState {
 
   s.awaiting = null;
   s.phaseIndex++;
-  run(def, s);
-  return s;
+  run(def, s, obs);
 }
 
-// ---------------------------------------------------------------------------
-// 進行（ここから下は状態を直接書き換える内部関数）
-// ---------------------------------------------------------------------------
-
 /** 入力が必要になるか、ゲームが終わるまで自動のフェーズを進める。 */
-function run(def: GameDef, s: GameState): void {
+function run(def: GameDef, s: GameState, obs?: Observer): void {
   while (s.status === 'playing' && s.awaiting === null) {
     if (s.phaseIndex >= def.phases.length) {
-      endOfRound(def, s);
+      endOfRound(def, s, obs);
       continue;
     }
     const phase = def.phases[s.phaseIndex];
     switch (phase.type) {
       case 'reveal':
-        if (doReveal(def, s, phase.count)) s.phaseIndex++;
+        if (doReveal(def, s, phase.count, obs)) s.phaseIndex++;
         break;
       case 'resolve':
-        doResolve(def, s);
+        doResolve(def, s, obs);
         s.phaseIndex++;
         break;
       case 'choose':
@@ -204,12 +316,12 @@ function run(def: GameDef, s: GameState): void {
 }
 
 /** 場を公開する。ゲームが終了した場合は false を返す。 */
-function doReveal(def: GameDef, s: GameState, count: number): boolean {
+function doReveal(def: GameDef, s: GameState, count: number, obs?: Observer): boolean {
   s.discard.push(...s.field);
   s.field = [];
 
   if (def.deck.whenEmpty === 'end' && s.deck.length < count) {
-    finish(def, s, '山札が尽きた');
+    finish(def, s, 'deck', '山札が尽きた', obs);
     return false;
   }
 
@@ -220,59 +332,67 @@ function doReveal(def: GameDef, s: GameState, count: number): boolean {
       s.deck = shuffled.items;
       s.rng = shuffled.state;
       s.discard = [];
-      log(s, undefined, '山札が尽きたので、捨て札を切り直した');
+      log(s, undefined, () => '山札が尽きたので、捨て札を切り直した');
     }
     s.field.push(s.deck.pop()!);
   }
 
-  const names = s.field.map((id) => `「${getCard(def, id).name}」`).join(' ');
-  log(s, undefined, names ? `場を公開：${names}` : '場に公開できるカードがない');
+  log(s, undefined, () => {
+    const names = s.field.map((id) => `「${getCard(def, id).name}」`).join(' ');
+    return names ? `場を公開：${names}` : '場に公開できるカードがない';
+  });
   return true;
 }
 
-function doResolve(def: GameDef, s: GameState): void {
+function doResolve(def: GameDef, s: GameState, obs?: Observer): void {
   s.players.forEach((p, pi) => {
     for (const instance of p.tableau) {
       const card = getCard(def, instance.cardId);
       for (const effect of card.effects) {
         const fires = effect.when === 'everyRound' || (effect.when === 'onceNext' && !instance.onceDone);
-        if (fires) applyAction(def, s, pi, card, effect.action);
+        if (fires) applyAction(def, s, pi, card, effect.action, obs);
       }
       instance.onceDone = true;
     }
   });
 }
 
-function endOfRound(def: GameDef, s: GameState): void {
+function endOfRound(def: GameDef, s: GameState, obs?: Observer): void {
   const { rounds, counterReaches } = def.end;
   if (rounds !== undefined && s.round >= rounds) {
-    finish(def, s, `${rounds}ラウンドが終わった`);
+    finish(def, s, 'rounds', `${rounds}ラウンドが終わった`, obs);
     return;
   }
   if (counterReaches) {
     const hit = s.players.find((p) => (p.counters[counterReaches.counter] ?? 0) >= counterReaches.value);
     if (hit) {
-      finish(def, s, `${hit.name}の${counterName(def, counterReaches.counter)}が${counterReaches.value}に届いた`);
+      const reason = `${hit.name}の${counterName(def, counterReaches.counter)}が${counterReaches.value}に届いた`;
+      finish(def, s, 'counter', reason, obs);
       return;
     }
   }
   if (s.round >= MAX_ROUNDS) {
-    finish(def, s, `${MAX_ROUNDS}ラウンドを超えたため打ち切った（終了条件を見直してください）`);
+    finish(def, s, 'limit', `${MAX_ROUNDS}ラウンドを超えたため打ち切った（終了条件を見直してください）`, obs);
     return;
   }
   s.round++;
   s.phaseIndex = 0;
 }
 
-function finish(def: GameDef, s: GameState, reason: string): void {
+/** 各自の場のカードの「ゲーム終了時」の効果を処理する。 */
+function applyGameEndEffects(def: GameDef, s: GameState, obs?: Observer): void {
   s.players.forEach((p, pi) => {
     for (const instance of p.tableau) {
       const card = getCard(def, instance.cardId);
       for (const effect of card.effects) {
-        if (effect.when === 'gameEnd') applyAction(def, s, pi, card, effect.action);
+        if (effect.when === 'gameEnd') applyAction(def, s, pi, card, effect.action, obs);
       }
     }
   });
+}
+
+function finish(def: GameDef, s: GameState, code: EndCode, reason: string, obs?: Observer): void {
+  applyGameEndEffects(def, s, obs);
 
   const { counter, tiebreak } = def.victory;
   const order = s.players.map((p, player) => ({
@@ -292,34 +412,49 @@ function finish(def: GameDef, s: GameState, reason: string): void {
   s.status = 'ended';
   s.awaiting = null;
   s.endReason = reason;
+  s.endCode = code;
   s.ranking = ranking;
-  log(s, undefined, `ゲーム終了：${reason}`);
+  log(s, undefined, () => `ゲーム終了：${reason}`);
 }
 
 // ---------------------------------------------------------------------------
 // 効果
 // ---------------------------------------------------------------------------
 
-function applyAction(def: GameDef, s: GameState, pi: number, card: CardDef, action: Action): void {
+function applyAction(
+  def: GameDef,
+  s: GameState,
+  pi: number,
+  card: CardDef,
+  action: Action,
+  obs?: Observer,
+): void {
   const p = s.players[pi];
   if (action.type === 'gain') {
     const amount = evalAmount(p, def, action.amount);
+    const changed = amount === 0 ? 0 : addCounter(p, action.counter, amount);
+    obs?.attempt?.(pi, card.id, changed !== 0);
     if (amount === 0) return;
-    const changed = addCounter(p, action.counter, amount);
-    log(s, pi, `${card.name}：${counterName(def, action.counter)} ${signed(changed)}`);
+    if (changed !== 0) obs?.change?.(pi, card.id, action.counter, changed);
+    log(s, pi, () => `${card.name}：${counterName(def, action.counter)} ${signed(changed)}`);
     return;
   }
   const have = p.counters[action.from] ?? 0;
   if (have < action.fromAmount) {
-    log(s, pi, `${card.name}：${counterName(def, action.from)}が足りず、何も起きない`);
+    obs?.attempt?.(pi, card.id, false);
+    log(s, pi, () => `${card.name}：${counterName(def, action.from)}が足りず、何も起きない`);
     return;
   }
   addCounter(p, action.from, -action.fromAmount);
   addCounter(p, action.to, action.toAmount);
+  obs?.attempt?.(pi, card.id, true);
+  obs?.change?.(pi, card.id, action.from, -action.fromAmount);
+  obs?.change?.(pi, card.id, action.to, action.toAmount);
   log(
     s,
     pi,
-    `${card.name}：${counterName(def, action.from)} ${signed(-action.fromAmount)}、${counterName(def, action.to)} ${signed(action.toAmount)}`,
+    () =>
+      `${card.name}：${counterName(def, action.from)} ${signed(-action.fromAmount)}、${counterName(def, action.to)} ${signed(action.toAmount)}`,
   );
 }
 
@@ -348,17 +483,23 @@ function addCounter(p: PlayerState, counter: string, delta: number): number {
   return after - before;
 }
 
+function canAfford(p: PlayerState, card: CardDef): boolean {
+  if (!card.cost || card.cost.amount <= 0) return true;
+  return (p.counters[card.cost.counter] ?? 0) >= card.cost.amount;
+}
+
 function cannotAfford(def: GameDef, p: PlayerState, card: CardDef): string | null {
-  if (!card.cost || card.cost.amount <= 0) return null;
-  const have = p.counters[card.cost.counter] ?? 0;
-  if (have >= card.cost.amount) return null;
-  return `${counterName(def, card.cost.counter)}が${card.cost.amount - have}足りない`;
+  if (canAfford(p, card)) return null;
+  const cost = card.cost!;
+  return `${counterName(def, cost.counter)}が${cost.amount - (p.counters[cost.counter] ?? 0)}足りない`;
 }
 
 function signed(n: number): string {
   return n >= 0 ? `+${n}` : `${n}`;
 }
 
-function log(s: GameState, player: number | undefined, text: string): void {
-  s.log.push(player === undefined ? { round: s.round, text } : { round: s.round, player, text });
+/** 記録を1行足す。文は必要なときだけ作る（quiet のあいだは作らない）。 */
+function log(s: GameState, player: number | undefined, text: () => string): void {
+  if (s.quiet) return;
+  s.log.push(player === undefined ? { round: s.round, text: text() } : { round: s.round, player, text: text() });
 }

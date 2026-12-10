@@ -55,6 +55,8 @@ body {
   font-family: var(--font-body);
   font-size: 16px;
   line-height: 1.75;
+  /* 日本語を文節の切れ目で折り返す（対応していないブラウザではふつうの折り返しになる） */
+  word-break: auto-phrase;
 }
 
 h1,

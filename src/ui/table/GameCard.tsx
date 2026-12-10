@@ -57,6 +57,23 @@ function EffectBody({ def, action }: { def: GameDef; action: Action }) {
   }
 }
 
+/** カードの絵。画像が決めてあれば画像、なければ絵文字を出す。 */
+export function CardArt({ card }: { card: CardDef }) {
+  if (card.image) return <img className="card-art-img" src={card.image} alt="" loading="lazy" />;
+  return <>{card.icon ?? '🃏'}</>;
+}
+
+/** 表や一覧の中で、どのカードの話かを示すための小さな札。 */
+export function MiniCard({ card }: { card: CardDef }) {
+  return (
+    <span className={`mini-card c-${card.color ?? 'gray'}`} aria-hidden="true">
+      <span className="mini-card-art">
+        <CardArt card={card} />
+      </span>
+    </span>
+  );
+}
+
 interface Props {
   def: GameDef;
   card: CardDef;
@@ -87,7 +104,7 @@ export function GameCard({ def, card, size = 'lg', badge, footer }: Props) {
       </div>
       <div className="gcard-main">
         <span className="gcard-art" aria-hidden="true">
-          {card.icon ?? '🃏'}
+          <CardArt card={card} />
         </span>
         <span className="gcard-name">{card.name}</span>
       </div>
