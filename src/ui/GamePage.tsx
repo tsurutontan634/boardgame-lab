@@ -144,6 +144,21 @@ export function GamePage({ def, mine }: Props) {
             テストの準備へ
           </button>
         </section>
+
+        <section className="panel start">
+          <div className="stack-sm">
+            <h2>みんなで遊ぶ</h2>
+            <p className="small muted">部屋を作って、仲間と各自のスマホやパソコンから同時に遊びます。</p>
+          </div>
+          <button
+            type="button"
+            className="button is-primary"
+            disabled={errors.length > 0}
+            onClick={() => navigate({ screen: 'host', gameId: def.id })}
+          >
+            部屋を作る準備へ
+          </button>
+        </section>
       </div>
 
       <section className="stack">

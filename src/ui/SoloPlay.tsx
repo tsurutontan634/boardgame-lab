@@ -1,24 +1,21 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import {
-  PHASE_LABEL,
   allChosen,
   choiceOptions,
   clearChoice,
   counterName,
   createGame,
-  getCard,
   resolveChoices,
   sameChoice,
   submitChoice,
   type Choice,
-  type ChoiceOption,
   type GameDef,
   type GameState,
   type LogEntry,
   type PlayerState,
 } from '../engine';
 import { navigate, newSeed, routeToHash } from './route';
-import { GameCard } from './table/GameCard';
+import { FieldSlot, Mat, PassSlot, PhaseStrip, Pile, RoundTrack, signed } from './table/parts';
 import { CounterIcon, Meeple, playerColor } from './table/pieces';
 
 interface Props {
@@ -38,10 +35,6 @@ interface Snapshot {
 interface Session {
   past: Snapshot[];
   current: Snapshot;
-}
-
-function signed(n: number): string {
-  return n >= 0 ? `+${n}` : `${n}`;
 }
 
 export function SoloPlay({ def, players, seed, editable = false }: Props) {
@@ -140,23 +133,14 @@ export function SoloPlay({ def, players, seed, editable = false }: Props) {
       <div className="table-rim">
         <div className="table">
           <div className="table-head">
-            <RoundTrack def={def} state={state} />
+            <RoundTrack def={def} round={state.round} />
             <div className="piles">
               <Pile label="山札" count={state.deck.length} />
               <Pile label="捨て札" count={state.discard.length} flat />
             </div>
           </div>
 
-          <ol className="phase-strip" aria-label="1ラウンドの流れ">
-            {def.phases.map((phase, i) => {
-              const cls = !playing || i < state.phaseIndex ? 'is-done' : i === state.phaseIndex ? 'is-current' : '';
-              return (
-                <li key={i} className={cls} aria-current={cls === 'is-current' ? 'step' : undefined}>
-                  {PHASE_LABEL[phase.type]}
-                </li>
-              );
-            })}
-          </ol>
+          <PhaseStrip def={def} phaseIndex={state.phaseIndex} playing={playing} />
 
           <p className="coach" aria-live="polite">
             {playing && !ready && <Meeple color={playerColor(seat)} size={22} />}
@@ -180,25 +164,14 @@ export function SoloPlay({ def, players, seed, editable = false }: Props) {
                 ) : null,
               )}
               {passOption && (
-                <button
-                  type="button"
-                  className={`pass-slot p-${playerColor(seat)}${active.choice?.type === 'pass' ? ' is-selected' : ''}`}
-                  aria-pressed={active.choice?.type === 'pass'}
-                  onClick={() => choose(passOption.choice)}
-                >
-                  <span className="pass-title">パス</span>
-                  <span className="pass-sub">
-                    {passReward ? (
-                      <>
-                        <CounterIcon def={def} counter={passReward.counter} />
-                        {signed(passReward.amount)}
-                      </>
-                    ) : (
-                      '何も得ない'
-                    )}
-                  </span>
-                  <MeepleRow players={placed(passOption.choice)} />
-                </button>
+                <PassSlot
+                  def={def}
+                  reward={passReward}
+                  selected={active.choice?.type === 'pass'}
+                  seat={seat}
+                  meeples={placed(passOption.choice)}
+                  onChoose={() => choose(passOption.choice)}
+                />
               )}
               {state.field.length === 0 && <p className="field-empty">場にカードがありません。</p>}
             </div>
@@ -221,7 +194,14 @@ export function SoloPlay({ def, players, seed, editable = false }: Props) {
             ))}
           </div>
 
-          <Mat def={def} state={state} player={active} index={seat} />
+          <Mat
+            def={def}
+            name={active.name}
+            seat={seat}
+            tableau={active.tableau}
+            // 直前のラウンドで置いたカードには NEW を付ける
+            newestRound={state.status === 'ended' ? state.round : state.round - 1}
+          />
         </div>
       </div>
 
@@ -263,89 +243,6 @@ export function SoloPlay({ def, players, seed, editable = false }: Props) {
 // ---------------------------------------------------------------------------
 // 卓の上の部品
 // ---------------------------------------------------------------------------
-
-function RoundTrack({ def, state }: { def: GameDef; state: GameState }) {
-  const total = def.end.rounds;
-  if (total === undefined || total > 20) {
-    return (
-      <div className="round-plain">
-        ラウンド <b>{state.round}</b>
-      </div>
-    );
-  }
-  return (
-    <div className="round-track" role="img" aria-label={`ラウンド ${state.round} / ${total}`}>
-      <span className="round-track-label">ラウンド</span>
-      <ol>
-        {Array.from({ length: total }, (_, i) => {
-          const n = i + 1;
-          const cls = n < state.round ? 'is-done' : n === state.round ? 'is-current' : '';
-          return (
-            <li key={n} className={cls}>
-              {n}
-            </li>
-          );
-        })}
-      </ol>
-    </div>
-  );
-}
-
-function Pile({ label, count, flat }: { label: string; count: number; flat?: boolean }) {
-  return (
-    <div className={`pile${flat ? ' is-flat' : ''}${count === 0 ? ' is-empty' : ''}`}>
-      <span className="pile-stack" aria-hidden="true" />
-      <span className="pile-text">
-        {label}
-        <b>{count}</b>
-      </span>
-    </div>
-  );
-}
-
-/** カードやパスの下の縁に並ぶコマ。誰が選んだかは席の「済」でも分かるので、ここでは飾りとして扱う。 */
-function MeepleRow({ players }: { players: number[] }) {
-  if (players.length === 0) return null;
-  return (
-    <span className="meeple-row">
-      {players.map((i) => (
-        <Meeple key={i} color={playerColor(i)} size={26} />
-      ))}
-    </span>
-  );
-}
-
-interface FieldSlotProps {
-  def: GameDef;
-  option: ChoiceOption;
-  /** 配るアニメーションの順番。 */
-  order: number;
-  selected: boolean;
-  seat: number;
-  meeples: number[];
-  onChoose: (choice: Choice) => void;
-}
-
-function FieldSlot({ def, option, order, selected, seat, meeples, onChoose }: FieldSlotProps) {
-  const card = option.card!;
-  const cls = ['field-slot', `p-${playerColor(seat)}`];
-  if (selected) cls.push('is-selected');
-  if (!option.legal) cls.push('is-locked');
-  return (
-    <button
-      type="button"
-      className={cls.join(' ')}
-      style={{ animationDelay: `${order * 90}ms` }}
-      aria-pressed={selected}
-      disabled={!option.legal}
-      onClick={() => onChoose(option.choice)}
-    >
-      <GameCard def={def} card={card} />
-      {!option.legal && <span className="lock-note">{option.reason}</span>}
-      <MeepleRow players={meeples} />
-    </button>
-  );
-}
 
 interface SeatProps {
   def: GameDef;
@@ -400,52 +297,6 @@ function SeatChip({ def, state, before, player, index, active, onSelect }: SeatP
         </span>
       )}
     </button>
-  );
-}
-
-function Mat({ def, state, player, index }: { def: GameDef; state: GameState; player: PlayerState; index: number }) {
-  // 直前のラウンドで置いたカードには NEW を付ける
-  const newestRound = state.status === 'ended' ? state.round : state.round - 1;
-  const groups = useMemo(() => {
-    const map = new Map<string, { count: number; isNew: boolean }>();
-    for (const inst of player.tableau) {
-      const g = map.get(inst.cardId) ?? { count: 0, isNew: false };
-      g.count++;
-      if (inst.acquiredRound === newestRound) g.isNew = true;
-      map.set(inst.cardId, g);
-    }
-    return [...map.entries()].map(([cardId, g]) => ({ card: getCard(def, cardId), ...g }));
-  }, [def, player.tableau, newestRound]);
-
-  return (
-    <section className={`mat p-${playerColor(index)}`} role="tabpanel" aria-label={`${player.name}の場`}>
-      <h2 className="mat-title">
-        {player.name}の場
-        <span className="mat-count">{player.tableau.length}枚</span>
-      </h2>
-      {groups.length === 0 ? (
-        <p className="mat-empty">まだカードがありません。選んだカードがここに並びます。</p>
-      ) : (
-        <div className="mat-cards">
-          {groups.map(({ card, count, isNew }) => (
-            <GameCard
-              key={card.id}
-              def={def}
-              card={card}
-              size="sm"
-              badge={
-                isNew || count > 1 ? (
-                  <>
-                    {isNew && <span className="new">NEW</span>}
-                    {count > 1 && <span className="times">×{count}</span>}
-                  </>
-                ) : undefined
-              }
-            />
-          ))}
-        </div>
-      )}
-    </section>
   );
 }
 

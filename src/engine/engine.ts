@@ -103,6 +103,23 @@ export function createGame(
   return state;
 }
 
+/**
+ * 途中から来た人を席につける。渡した状態を直接書き換える。
+ * 最初の持ち物で、場には何も置いていない状態から始まる。全員の選択を待っているあいだだけ呼べる。
+ */
+export function addPlayersInPlace(def: GameDef, s: GameState, names: readonly string[]): void {
+  if (s.status !== 'playing' || s.awaiting !== 'choices') throw new Error('いまは人を足せません');
+  for (const name of names) {
+    s.players.push({
+      id: `p${s.players.length + 1}`,
+      name,
+      counters: Object.fromEntries(def.counters.map((c) => [c.id, c.initial])),
+      tableau: [],
+      choice: null,
+    });
+  }
+}
+
 /** 状態の写しを作る。写しを書き換えても元は変わらない。 */
 export function cloneState(s: GameState): GameState {
   return {
@@ -142,10 +159,17 @@ export interface ChoiceOption {
 /** そのプレイヤーがいま選べるもの。選べない候補も理由つきで返す。 */
 export function choiceOptions(def: GameDef, state: GameState, player: number): ChoiceOption[] {
   if (state.status !== 'playing' || state.awaiting !== 'choices') return [];
-  const p = state.players[player];
-  const options: ChoiceOption[] = state.field.map((cardId, fieldIndex) => {
+  return fieldOptions(def, state.field, state.players[player].counters);
+}
+
+/**
+ * 場と手持ちの数値だけから、選べるものを求める。
+ * オンライン対戦では、各自の端末にはゲーム全体の状態を送らないので、こちらを使う。
+ */
+export function fieldOptions(def: GameDef, field: readonly string[], counters: Record<string, number>): ChoiceOption[] {
+  const options: ChoiceOption[] = field.map((cardId, fieldIndex) => {
     const card = getCard(def, cardId);
-    const reason = cannotAfford(def, p, card);
+    const reason = cannotAfford(def, counters, card);
     return { choice: { type: 'take', fieldIndex }, card, legal: reason === null, reason };
   });
   options.push({ choice: { type: 'pass' }, card: null, legal: true, reason: null });
@@ -488,10 +512,12 @@ function canAfford(p: PlayerState, card: CardDef): boolean {
   return (p.counters[card.cost.counter] ?? 0) >= card.cost.amount;
 }
 
-function cannotAfford(def: GameDef, p: PlayerState, card: CardDef): string | null {
-  if (canAfford(p, card)) return null;
-  const cost = card.cost!;
-  return `${counterName(def, cost.counter)}が${cost.amount - (p.counters[cost.counter] ?? 0)}足りない`;
+function cannotAfford(def: GameDef, counters: Record<string, number>, card: CardDef): string | null {
+  const cost = card.cost;
+  if (!cost || cost.amount <= 0) return null;
+  const have = counters[cost.counter] ?? 0;
+  if (have >= cost.amount) return null;
+  return `${counterName(def, cost.counter)}が${cost.amount - have}足りない`;
 }
 
 function signed(n: number): string {

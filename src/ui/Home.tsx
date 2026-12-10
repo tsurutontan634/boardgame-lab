@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import type { GameDef } from '../engine';
 import { games as samples } from '../games';
+import { isRoomCode, normalizeCode } from '../online/protocol';
 import { createStarter, importGame } from '../store/library';
 import { navigate, routeToHash } from './route';
 import { useGate } from './useGate';
@@ -18,7 +19,7 @@ const STEPS: { title: string; body: string; done: boolean }[] = [
   { title: '核と一人回し', body: 'ゲーム定義を読んで動くエンジンと、全員分を自分で操作する一人回し。', done: true },
   { title: '自動テスト', body: 'ボットに何百回も遊ばせて、強すぎるカードや選ばれないカード、終わらない展開を見つける。', done: true },
   { title: 'エディタ', body: '部品を画面で選び、カードや数値を入力して自分のゲームを作る。', done: true },
-  { title: 'オンライン対戦', body: 'ルームのURLを共有し、各自の端末から同じゲームに参加する。', done: false },
+  { title: 'オンライン対戦', body: '部屋を作ってアドレスを共有し、各自の端末から同じゲームに参加する。', done: true },
 ];
 
 /** 読み込むファイルの大きさの上限。画像入りのカードが多くても収まる程度。 */
@@ -40,6 +41,18 @@ export function Home() {
   const saveError = useSaveError();
   const gate = useGate();
   const [importError, setImportError] = useState<string | null>(null);
+  const [roomCode, setRoomCode] = useState('');
+  const [roomError, setRoomError] = useState<string | null>(null);
+
+  const enterRoom = () => {
+    const code = normalizeCode(roomCode);
+    if (!isRoomCode(code)) {
+      setRoomError('部屋番号は、英数字5文字です。進行役に聞いた番号をもう一度確かめてください。');
+      return;
+    }
+    setRoomError(null);
+    navigate({ screen: 'room', code });
+  };
   const fileRef = useRef<HTMLInputElement>(null);
 
   const create = () => {
@@ -72,6 +85,42 @@ export function Home() {
         {gate === 'off' && (
           <p className="notice">
             このサイトは、まだ合言葉で守られていません。アドレスを知っている人は誰でも開けます。Cloudflareの管理画面で合言葉を設定すると、入り口に合言葉の画面が出るようになります。
+          </p>
+        )}
+      </section>
+
+      <section className="panel room-enter">
+        <form
+          className="room-enter-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            enterRoom();
+          }}
+        >
+          <label htmlFor="room-code">
+            <b>部屋に入る</b>
+            <span className="small muted">仲間が作ったオンライン対戦の部屋に、番号で入ります。</span>
+          </label>
+          <span className="room-enter-row">
+            <input
+              id="room-code"
+              type="text"
+              value={roomCode}
+              placeholder="部屋番号"
+              maxLength={12}
+              autoCapitalize="characters"
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => setRoomCode(e.target.value)}
+            />
+            <button type="submit" className="button">
+              入る
+            </button>
+          </span>
+        </form>
+        {roomError && (
+          <p className="notice is-error" role="alert">
+            {roomError}
           </p>
         )}
       </section>

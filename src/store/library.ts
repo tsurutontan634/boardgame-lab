@@ -109,6 +109,18 @@ export function createCopy(games: GameDef[], source: GameDef): GameDef {
   );
 }
 
+/** オンライン対戦の部屋で遊んだゲームを、自分のゲームとして持ち帰る。名前はそのまま（重なるときだけ番号を付ける）。 */
+export function createTakeHome(games: GameDef[], source: GameDef): GameDef {
+  return copyGame(
+    source,
+    newGameId(games.map((g) => g.id)),
+    uniqueName(
+      source.name,
+      games.map((g) => g.name),
+    ),
+  );
+}
+
 export type ImportResult = { ok: true; def: GameDef } | { ok: false; error: string };
 
 /** 書き出したファイルの中身から、自分のゲームを作る。番号は付け直す。 */

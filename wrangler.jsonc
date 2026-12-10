@@ -2,11 +2,11 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "boardgame-lab",
   "compatibility_date": "2026-11-01",
-  // サイトの玄関（worker/index.ts）。すべてのリクエストがまずここを通り、
+  // サイトの玄関（worker/entry.ts → index.ts）。すべてのリクエストがまずここを通り、
   // 合言葉を確かめてから画面（dist の中身）を返す。
   // 合言葉そのものはここには書かない。Cloudflare の管理画面で、
   // シークレット SITE_PASSPHRASE として設定する。
-  "main": "worker/index.ts",
+  "main": "worker/entry.ts",
   // 公開の前に、wrangler が自分で画面を組み立てる（dist を作る）。
   // Cloudflare 側の「ビルドコマンド」が空でも、そのまま公開できる。
   "build": {
@@ -18,12 +18,26 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": true
   },
-  // 合言葉の入力を、同じ人が1分間に8回までしか試せないようにする
+  // オンライン対戦の部屋。部屋番号ごとに1つずつ作られ、その部屋の全員がつながる。
+  // 無料枠で使えるのは SQLite 方式の Durable Object だけなので、そちらを指定している。
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+  },
+  "exports": {
+    "Room": { "type": "durable-object", "storage": "sqlite" }
+  },
   "ratelimits": [
+    // 合言葉の入力を、同じ人が1分間に8回までしか試せないようにする
     {
       "name": "ENTER_LIMIT",
       "namespace_id": "1001",
       "simple": { "limit": 8, "period": 60 }
+    },
+    // 部屋を、同じ人が1分間に6個までしか作れないようにする
+    {
+      "name": "ROOM_LIMIT",
+      "namespace_id": "1002",
+      "simple": { "limit": 6, "period": 60 }
     }
   ]
 }

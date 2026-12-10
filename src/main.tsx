@@ -5,6 +5,7 @@ import './ui/styles.css';
 import './ui/table/table.css';
 import './ui/test.css';
 import './ui/editor/editor.css';
+import './ui/online/online.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -5,6 +5,8 @@ import { Home } from './Home';
 import { SoloPlay } from './SoloPlay';
 import { TestPage } from './TestPage';
 import { EditorPage } from './editor/EditorPage';
+import { CreateRoomPage } from './online/CreateRoomPage';
+import { RoomPage } from './online/RoomPage';
 import { routeToHash, useRoute } from './route';
 import { leaveSite, useGate } from './useGate';
 import { useGame } from './useLibrary';
@@ -24,16 +26,16 @@ function versionOf(def: GameDef): number {
 
 export function App() {
   const route = useRoute();
-  const { def, mine } = useGame(route.screen === 'home' ? undefined : route.gameId);
+  // 一覧とオンライン対戦の部屋は、手元のゲームを開かない
+  const gameId = 'gameId' in route ? route.gameId : undefined;
+  const { def, mine } = useGame(gameId);
   const gate = useGate();
   const playable = useMemo(() => (def ? !validateDef(def).some((i) => i.level === 'error') : false), [def]);
 
   // 開けない画面を指しているときは、ゲームのページを出す
-  // （サンプルの編集、エラーが残っているゲームの一人回しやテスト）
-  const screen =
-    (route.screen === 'edit' && !mine) || ((route.screen === 'play' || route.screen === 'test') && !playable)
-      ? 'game'
-      : route.screen;
+  // （サンプルの編集、エラーが残っているゲームの一人回しやテスト、部屋づくり）
+  const needsPlayable = route.screen === 'play' || route.screen === 'test' || route.screen === 'host';
+  const screen = (route.screen === 'edit' && !mine) || (needsPlayable && !playable) ? 'game' : route.screen;
 
   return (
     <div className="app">
@@ -54,7 +56,8 @@ export function App() {
 
       <main className="main">
         {route.screen === 'home' && <Home />}
-        {route.screen !== 'home' && !def && (
+        {route.screen === 'room' && <RoomPage key={route.code} code={route.code} />}
+        {gameId !== undefined && !def && (
           <div className="stack">
             <h1>ゲームが見つかりません</h1>
             <p>このブラウザに保存されていないか、削除されたゲームです。</p>
@@ -65,6 +68,7 @@ export function App() {
         )}
         {def && screen === 'game' && <GamePage key={def.id} def={def} mine={mine} />}
         {def && screen === 'edit' && <EditorPage key={def.id} def={def} />}
+        {def && screen === 'host' && <CreateRoomPage key={def.id} def={def} />}
         {def && screen === 'test' && <TestPage key={`${def.id}/${versionOf(def)}`} def={def} editable={mine} />}
         {def && screen === 'play' && route.screen === 'play' && (
           // 人数や山札の並び、定義が変わったら、遊びの状態を作り直す

@@ -1,8 +1,13 @@
 // サイトの玄関。すべてのリクエストはまずここを通る。
 //
-// いまの役目は「合言葉の入り口」だけ。合言葉（SITE_PASSPHRASE）が設定されていれば、
-// 通行証を持たない人には合言葉の画面を出し、持っている人には画面（dist の中身）をそのまま返す。
-// オンライン対戦を作る段階で、ここにルームへの取り次ぎを足す。
+// 役目は2つ。
+// 1. 合言葉の入り口：合言葉（SITE_PASSPHRASE）が設定されていれば、通行証を持たない人には
+//    合言葉の画面を出し、持っている人には画面（dist の中身）をそのまま返す。
+// 2. オンライン対戦の部屋への取り次ぎ：部屋を作る、部屋につなぐ、というリクエストを、
+//    その部屋を受け持つ Durable Object（entry.ts の Room）へ渡す。
+//
+// 無料枠では1回あたりに使える計算時間が短いので、ここでは中身を読まずに渡すだけにして、
+// ゲーム定義の確認などの重い仕事は部屋の側でする。
 
 import {
   COOKIE_NAME,
@@ -15,10 +20,17 @@ import {
   readCookie,
 } from './gate';
 import { gatePage } from './gate-page';
+import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, ROOM_LIMITS, isRoomCode, normalizeCode } from '../src/online/protocol';
 
 /** 回数制限の部品（Cloudflare の Rate Limiting）。ここで使う部分だけ。 */
 interface RateLimiter {
   limit(options: { key: string }): Promise<{ success: boolean }>;
+}
+
+/** 部屋（Durable Object）への窓口。ここで使う部分だけ。 */
+interface RoomNamespace {
+  idFromName(name: string): unknown;
+  get(id: unknown): { fetch(request: Request): Promise<Response> };
 }
 
 export interface Env {
@@ -28,12 +40,21 @@ export interface Env {
   SITE_PASSPHRASE?: string;
   /** 合言葉の入力を、短い時間に何度も試せないようにする。 */
   ENTER_LIMIT?: RateLimiter;
+  /** オンライン対戦の部屋。 */
+  ROOMS?: RoomNamespace;
+  /** 部屋を、短い時間に何個も作れないようにする。 */
+  ROOM_LIMIT?: RateLimiter;
 }
 
 const MESSAGES = {
   wrong: '合言葉がちがいます。',
   tooMany: '続けて何度も試されたので、少し待ってからもう一度試してください。',
   needed: '合言葉が必要です。',
+  noRooms: 'オンライン対戦は、この環境では使えません。',
+  noSuchRoom: 'この部屋は見つかりません。番号をもう一度確かめてください。',
+  tooManyRooms: '続けて何個も部屋を作ったので、少し待ってからもう一度試してください。',
+  tooBig: 'ゲームのデータが大きすぎます。カードの画像を減らしてから、もう一度試してください。',
+  busy: 'いま部屋を作れませんでした。もう一度試してください。',
 } as const;
 
 const NO_STORE = { 'Cache-Control': 'no-store' } as const;
@@ -103,6 +124,49 @@ async function enter(request: Request, env: Env, secret: string, now: number): P
   return json({ ok: true }, 200, { 'Set-Cookie': cookie });
 }
 
+function randomCode(): string {
+  const picks = crypto.getRandomValues(new Uint8Array(ROOM_CODE_LENGTH));
+  // 文字の種類（31）で割った余りを使う。かたよりはごくわずかで、番号を当てにくくする用途には足りる
+  return [...picks].map((n) => ROOM_CODE_ALPHABET[n % ROOM_CODE_ALPHABET.length]).join('');
+}
+
+/** 部屋を作る。中身は読まずに、新しい番号の部屋へそのまま渡す。 */
+async function createRoom(request: Request, env: Env): Promise<Response> {
+  if (!env.ROOMS) return json({ error: MESSAGES.noRooms }, 503);
+  if (env.ROOM_LIMIT) {
+    const visitor = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+    const { success } = await env.ROOM_LIMIT.limit({ key: `room:${visitor}` });
+    if (!success) return json({ error: MESSAGES.tooManyRooms }, 429);
+  }
+  // 日本語は1文字が3バイトほどになるので、バイト数では多めに見ておく。正確な確認は部屋の側でする
+  const body = await request.arrayBuffer();
+  if (body.byteLength > ROOM_LIMITS.defChars * 4) return json({ error: MESSAGES.tooBig }, 413);
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = randomCode();
+    const room = env.ROOMS.get(env.ROOMS.idFromName(code));
+    const response = await room.fetch(
+      new Request(`https://room/create?code=${code}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+      }),
+    );
+    // 同じ番号の部屋がもうあったら、別の番号でやり直す
+    if (response.status !== 409) return response;
+  }
+  return json({ error: MESSAGES.busy }, 503);
+}
+
+/** 部屋の様子をたずねる、または部屋につなぐ。 */
+function forwardToRoom(request: Request, env: Env, rawCode: string, path: 'info' | 'ws'): Promise<Response> | Response {
+  if (!env.ROOMS) return json({ error: MESSAGES.noRooms }, 503);
+  const code = normalizeCode(rawCode);
+  if (!isRoomCode(code)) return json({ error: MESSAGES.noSuchRoom }, 404);
+  const room = env.ROOMS.get(env.ROOMS.idFromName(code));
+  return room.fetch(new Request(`https://room/${path}`, request));
+}
+
 /** now は秒。テストで時刻を決められるように、引数で受け取る。 */
 export async function handle(request: Request, env: Env, now: number): Promise<Response> {
   const url = new URL(request.url);
@@ -120,6 +184,13 @@ export async function handle(request: Request, env: Env, now: number): Promise<R
       return json({ ok: true }, 200, { 'Set-Cookie': clearedCookie() });
     }
     if (gateOn && !entered) return json({ error: MESSAGES.needed }, 401);
+
+    // ここから下は、合言葉を通った人（または合言葉が未設定のとき）だけが使える
+    if (url.pathname === '/api/rooms' && request.method === 'POST') return createRoom(request, env);
+    const room = /^\/api\/rooms\/([A-Za-z0-9]{1,12})(\/ws)?$/.exec(url.pathname);
+    if (room && request.method === 'GET') {
+      return forwardToRoom(request, env, room[1], room[2] ? 'ws' : 'info');
+    }
     return json({ error: 'そのような窓口はありません。' }, 404);
   }
 
@@ -127,9 +198,3 @@ export async function handle(request: Request, env: Env, now: number): Promise<R
   if (wantsPage(request)) return html(gatePage(), 401);
   return new Response(MESSAGES.needed, { status: 401, headers: { 'Content-Type': 'text/plain; charset=utf-8', ...NO_STORE } });
 }
-
-export default {
-  fetch(request: Request, env: Env): Promise<Response> {
-    return handle(request, env, Date.now() / 1000);
-  },
-};
