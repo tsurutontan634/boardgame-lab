@@ -4,6 +4,7 @@
 // Cloudflare の Durable Object から呼ばれるが、ここでは Cloudflare の部品を直接は使わず、
 // 必要な窓口（保存、つながっている相手の一覧）だけを受け取る。そのぶんテストで丸ごと動かせる。
 
+import { upgradeState } from '../src/engine/engine';
 import { parseGameDef } from '../src/engine/schema';
 import type { GameDef, GameState } from '../src/engine/types';
 import { validateDef } from '../src/engine/validate';
@@ -121,7 +122,8 @@ export class RoomHost {
     this.room = {
       ...meta,
       def,
-      game: part?.game ?? null,
+      // 前の版のサイトで始めたゲームも、続きから遊べるようにする
+      game: part?.game ? upgradeState(part.game) : null,
       before: part?.before ?? null,
       picks: part?.picks ?? null,
       choices: (stored.get('choices') as RoomState['choices'] | undefined) ?? [],

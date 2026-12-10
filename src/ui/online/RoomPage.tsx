@@ -20,7 +20,7 @@ import { createTakeHome } from '../../store/library';
 import { RulesView } from '../RulesView';
 import { routeToHash } from '../route';
 import { GameCard } from '../table/GameCard';
-import { FieldSlot, Mat, PassSlot, PhaseStrip, Pile, RoundTrack, signed } from '../table/parts';
+import { EffectRow, FieldSlot, Mat, PassSlot, PhaseStrip, Piles, RoundTrack, signed } from '../table/parts';
 import { CounterIcon, Meeple, playerColor } from '../table/pieces';
 import { currentGames, saveGame } from '../useLibrary';
 import { QrCode } from './QrCode';
@@ -461,10 +461,7 @@ function TableView({ def, shared, game, you, offset, send }: TableProps) {
         <div className="table">
           <div className="table-head">
             <RoundTrack def={def} round={game.round} />
-            <div className="piles">
-              <Pile label="山札" count={game.deck} />
-              <Pile label="捨て札" count={game.discard} flat />
-            </div>
+            <Piles def={def} deck={game.deck} discard={game.discard} effect={game.effect} />
           </div>
 
           <PhaseStrip def={def} phaseIndex={game.phaseIndex} playing={playing} />
@@ -473,6 +470,8 @@ function TableView({ def, shared, game, you, offset, send }: TableProps) {
             {mine && playing && !mine.choice && <Meeple color={playerColor(mine.seat)} size={22} />}
             {coach}
           </p>
+
+          {playing && game.effect && <EffectRow def={def} cards={game.effect.field} tableau={mine?.tableau} />}
 
           {playing ? (
             <>

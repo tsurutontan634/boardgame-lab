@@ -15,7 +15,7 @@ import {
   type PlayerState,
 } from '../engine';
 import { navigate, newSeed, routeToHash } from './route';
-import { FieldSlot, Mat, PassSlot, PhaseStrip, Pile, RoundTrack, signed } from './table/parts';
+import { EffectRow, FieldSlot, Mat, PassSlot, PhaseStrip, Piles, RoundTrack, signed } from './table/parts';
 import { CounterIcon, Meeple, playerColor } from './table/pieces';
 
 interface Props {
@@ -134,10 +134,12 @@ export function SoloPlay({ def, players, seed, editable = false }: Props) {
         <div className="table">
           <div className="table-head">
             <RoundTrack def={def} round={state.round} />
-            <div className="piles">
-              <Pile label="山札" count={state.deck.length} />
-              <Pile label="捨て札" count={state.discard.length} flat />
-            </div>
+            <Piles
+              def={def}
+              deck={state.deck.length}
+              discard={state.discard.length}
+              effect={{ deck: state.effectDeck.length, discard: state.effectDiscard.length }}
+            />
           </div>
 
           <PhaseStrip def={def} phaseIndex={state.phaseIndex} playing={playing} />
@@ -146,6 +148,8 @@ export function SoloPlay({ def, players, seed, editable = false }: Props) {
             {playing && !ready && <Meeple color={playerColor(seat)} size={22} />}
             {coach}
           </p>
+
+          {playing && <EffectRow def={def} cards={state.effectField} tableau={active.tableau} who={active.name} />}
 
           {playing ? (
             <div className="field" role="group" aria-label="場">

@@ -1,12 +1,17 @@
 import { useMemo, useRef, useState } from 'react';
 import {
+  DEFAULT_STACK,
   LIMITS,
   PHASE_LABEL,
+  STACK_LABEL,
+  STACK_RULES,
   counterUses,
   describePhase,
+  describeStack,
   freshId,
   newCard,
   newCounter,
+  usesEffectPile,
   validateDef,
   type CardDef,
   type CounterDef,
@@ -455,20 +460,81 @@ function CountersSection({ def, update }: SectionProps) {
 
 const PHASE_HELP: Record<PhaseDef['type'], string> = {
   reveal: '山札からカードをめくって、全員が選べる場に並べる',
-  resolve: '各自が持っているカードの効果を処理する',
   choose: '全員が同時に、場から1枚選ぶかパスする',
+  resolve: '各自が持っているカードの効果を処理する',
+  trigger: '選ぶ山とは別の「効果の山」をめくる。出たカードを選んでいた人だけが効果を得る',
+  clear: '場に出ているカードを片づける。効果の山を使うゲームでは、効果の山の捨て札に加わる',
 };
 
+/** 足すときの並び順と、足した直後の中身。 */
 const NEW_PHASE: Record<PhaseDef['type'], PhaseDef> = {
   reveal: { type: 'reveal', count: 3 },
-  resolve: { type: 'resolve' },
   choose: { type: 'choose' },
+  resolve: { type: 'resolve' },
+  trigger: { type: 'trigger', count: 1, grow: 1, stack: DEFAULT_STACK },
+  clear: { type: 'clear' },
 };
+
+type CountPhase = Extract<PhaseDef, { type: 'reveal' | 'trigger' }>;
+
+/** めくる枚数：最初の枚数と、ラウンドごとに増やすかどうか。 */
+function CountControls({ lead, phase, onChange }: { lead: string; phase: CountPhase; onChange: (phase: CountPhase) => void }) {
+  const grow = phase.grow ?? 0;
+  const growing = grow > 0;
+  const setGrow = (on: boolean) => {
+    const { grow: _grow, max: _max, ...rest } = phase;
+    onChange(on ? { ...rest, grow: 1 } : rest);
+  };
+  return (
+    <>
+      <div className="sentence">
+        <span>{lead}</span>
+        <Stepper
+          label={growing ? '1ラウンド目にめくる枚数' : 'めくる枚数'}
+          value={phase.count}
+          min={1}
+          max={LIMITS.reveal}
+          onChange={(count) =>
+            onChange({ ...phase, count, ...(phase.max !== undefined ? { max: Math.max(phase.max, count) } : {}) })
+          }
+        />
+        <span>{growing ? '枚めくる（1ラウンド目）' : '枚めくる'}</span>
+      </div>
+      <label className="check">
+        <input type="checkbox" checked={growing} onChange={(e) => setGrow(e.target.checked)} />
+        ラウンドが進むごとに、めくる枚数を増やす
+      </label>
+      {growing && (
+        <div className="sentence is-indented">
+          <span>1ラウンドごとに</span>
+          <Stepper label="1ラウンドごとに増やす枚数" value={grow} min={1} max={LIMITS.reveal} onChange={(next) => onChange({ ...phase, grow: next })} />
+          <span>枚ずつ増やし、多くても</span>
+          <Stepper
+            label="めくる枚数の上限"
+            value={phase.max ?? LIMITS.revealMax}
+            min={phase.count}
+            max={LIMITS.revealMax}
+            onChange={(max) => onChange({ ...phase, max })}
+          />
+          <span>枚まで</span>
+        </div>
+      )}
+    </>
+  );
+}
 
 function FlowSection({ def, update }: SectionProps) {
   const listRef = useRef<HTMLOListElement>(null);
+  const twoPiles = usesEffectPile(def);
   const setPhase = (index: number, phase: PhaseDef) =>
     update({ ...def, phases: def.phases.map((p, i) => (i === index ? phase : p)) });
+
+  const addPhase = (type: PhaseDef['type']) => {
+    const phases = [...def.phases, NEW_PHASE[type]];
+    // 効果の山を使うゲームでは、選ぶ山に切り直す捨て札がないので「そのまま続ける」にそろえる
+    const deck = type === 'trigger' && def.deck.whenEmpty === 'reshuffle' ? { whenEmpty: 'continue' as const } : def.deck;
+    update({ ...def, phases, deck });
+  };
 
   const move = (index: number, by: -1 | 1) => {
     const to = index + by;
@@ -501,17 +567,29 @@ function FlowSection({ def, update }: SectionProps) {
             <div className="phase-body">
               <span className="phase-name">{PHASE_LABEL[phase.type]}</span>
               {phase.type === 'reveal' && (
-                <div className="sentence">
-                  <span>山札から</span>
-                  <Stepper
-                    label="めくる枚数"
-                    value={phase.count}
-                    min={1}
-                    max={LIMITS.reveal}
-                    onChange={(count) => setPhase(i, { type: 'reveal', count })}
-                  />
-                  <span>枚めくる</span>
-                </div>
+                <CountControls lead={twoPiles ? '選ぶ山から' : '山札から'} phase={phase} onChange={(next) => setPhase(i, next)} />
+              )}
+              {phase.type === 'trigger' && (
+                <>
+                  <CountControls lead="効果の山から" phase={phase} onChange={(next) => setPhase(i, next)} />
+                  <div className="stack-rule" role="radiogroup" aria-label="同じカードを何度も選んだ人の効果">
+                    <span className="ed-label">同じカードを何度も選んだ人は</span>
+                    {STACK_RULES.map((rule) => (
+                      <label className="check" key={rule}>
+                        <input
+                          type="radio"
+                          name={`stack-${i}`}
+                          checked={(phase.stack ?? DEFAULT_STACK) === rule}
+                          onChange={() => setPhase(i, { ...phase, stack: rule })}
+                        />
+                        <span>
+                          <b>{STACK_LABEL[rule]}</b>
+                          <span className="stack-rule-help">{describeStack(rule)}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </>
               )}
               {phase.type === 'choose' && (
                 <div className="sentence">
@@ -592,7 +670,7 @@ function FlowSection({ def, update }: SectionProps) {
                 key={type}
                 type="button"
                 className={`phase-add-item ph-${type}`}
-                onClick={() => update({ ...def, phases: [...def.phases, NEW_PHASE[type]] })}
+                onClick={() => addPhase(type)}
               >
                 <span className="phase-add-name">＋ {PHASE_LABEL[type]}</span>
                 <span className="phase-add-help">{PHASE_HELP[type]}</span>
@@ -610,6 +688,9 @@ function FlowSection({ def, update }: SectionProps) {
 // ---------------------------------------------------------------------------
 
 function EndSection({ def, update }: SectionProps) {
+  const twoPiles = usesEffectPile(def);
+  // 効果の山を使うゲームでは切り直せないので、「切り直す」は「そのまま続ける」と同じ扱い
+  const whenEmpty = twoPiles && def.deck.whenEmpty === 'reshuffle' ? 'continue' : def.deck.whenEmpty;
   const { rounds, counterReaches } = def.end;
   const firstCounter = def.counters[0]?.id ?? '';
   const known = (id: string) => def.counters.some((c) => c.id === id);
@@ -684,22 +765,36 @@ function EndSection({ def, update }: SectionProps) {
         </div>
       </Field>
 
-      <Field label="山札がなくなったとき">
-        <div className="ed-options" role="radiogroup" aria-label="山札がなくなったとき">
+      <Field
+        label={twoPiles ? '選ぶ山がなくなったとき' : '山札がなくなったとき'}
+        hint={twoPiles ? '効果の山は、なくなるたびに効果の山の捨て札を切り直して続けます。' : undefined}
+      >
+        <div className="ed-options" role="radiogroup" aria-label={twoPiles ? '選ぶ山がなくなったとき' : '山札がなくなったとき'}>
+          {!twoPiles && (
+            <label className="check">
+              <input
+                type="radio"
+                name="when-empty"
+                checked={whenEmpty === 'reshuffle'}
+                onChange={() => update({ ...def, deck: { whenEmpty: 'reshuffle' } })}
+              />
+              捨て札を切り直して、新しい山札にする
+            </label>
+          )}
           <label className="check">
             <input
               type="radio"
               name="when-empty"
-              checked={def.deck.whenEmpty === 'reshuffle'}
-              onChange={() => update({ ...def, deck: { whenEmpty: 'reshuffle' } })}
+              checked={whenEmpty === 'continue'}
+              onChange={() => update({ ...def, deck: { whenEmpty: 'continue' } })}
             />
-            捨て札を切り直して、新しい山札にする
+            {twoPiles ? 'そのまま続ける（新しく選べるカードは出ないが、効果の山はめくり続ける）' : '切り直さずに続ける（めくれるぶんだけめくる）'}
           </label>
           <label className="check">
             <input
               type="radio"
               name="when-empty"
-              checked={def.deck.whenEmpty === 'end'}
+              checked={whenEmpty === 'end'}
               onChange={() => update({ ...def, deck: { whenEmpty: 'end' } })}
             />
             その時点でゲームを終了する

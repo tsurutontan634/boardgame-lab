@@ -14,8 +14,10 @@ import type {
   GameDef,
   PaletteColor,
   PhaseDef,
+  StackRule,
   Timing,
   TokenKind,
+  WhenEmpty,
 } from './types';
 
 /** エディタの入力と定義チェックで使う上限。 */
@@ -32,8 +34,10 @@ export const LIMITS = {
   amount: 999,
   /** 終了するラウンド数。 */
   rounds: 99,
-  /** 一度にめくる枚数。 */
+  /** 一度にめくる枚数（1ラウンド目）と、1ラウンドごとに増やす枚数。 */
   reveal: 12,
+  /** めくる枚数が増えていくときの上限。エンジンの REVEAL_CAP と同じ。 */
+  revealMax: 40,
   /** 1ラウンドの手順の数。 */
   phases: 8,
   /** カード1枚の効果の数。 */
@@ -44,7 +48,9 @@ export const LIMITS = {
 
 export const PALETTE: PaletteColor[] = ['red', 'blue', 'green', 'yellow', 'purple', 'orange', 'pink', 'gray'];
 export const TOKEN_KINDS: TokenKind[] = ['coin', 'star', 'heart', 'cube', 'gem'];
-export const TIMINGS: Timing[] = ['onAcquire', 'everyRound', 'onceNext', 'gameEnd'];
+export const TIMINGS: Timing[] = ['onAcquire', 'everyRound', 'onceNext', 'onReveal', 'gameEnd'];
+export const STACK_RULES: StackRule[] = ['single', 'match', 'multiply'];
+export const WHEN_EMPTY: WhenEmpty[] = ['reshuffle', 'end', 'continue'];
 
 export type ParseResult = { ok: true; def: GameDef } | { ok: false; error: string };
 
@@ -161,8 +167,21 @@ function phase(value: unknown): PhaseDef {
   const what = '1ラウンドの流れ';
   const p = obj(value, what);
   switch (p.type) {
-    case 'reveal':
-      return { type: 'reveal', count: int(p.count, what) };
+    case 'reveal': {
+      const out: PhaseDef = { type: 'reveal', count: int(p.count, what) };
+      if (p.grow !== undefined) out.grow = int(p.grow, what);
+      if (p.max !== undefined) out.max = int(p.max, what);
+      return out;
+    }
+    case 'trigger': {
+      const out: PhaseDef = { type: 'trigger', count: int(p.count, what) };
+      if (p.grow !== undefined) out.grow = int(p.grow, what);
+      if (p.max !== undefined) out.max = int(p.max, what);
+      if (p.stack !== undefined) out.stack = oneOf(p.stack, STACK_RULES, what);
+      return out;
+    }
+    case 'clear':
+      return { type: 'clear' };
     case 'resolve':
       return { type: 'resolve' };
     case 'choose': {
@@ -197,7 +216,7 @@ export function parseGameDef(value: unknown): ParseResult {
       },
       counters: list(d.counters, '数値', 20).map(counter),
       cards: list(d.cards, 'カード', 200).map(card),
-      deck: { whenEmpty: oneOf(deck.whenEmpty, ['reshuffle', 'end'] as const, '山札') },
+      deck: { whenEmpty: oneOf(deck.whenEmpty, WHEN_EMPTY, '山札') },
       phases: list(d.phases, '1ラウンドの流れ', 20).map(phase),
       end: {},
       victory: { counter: id(victory.counter, '勝敗') },

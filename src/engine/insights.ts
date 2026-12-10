@@ -250,6 +250,30 @@ export function findInsights(def: GameDef, report: SimReport): Finding[] {
     });
   }
 
+  // --- 得点の幅 ---
+  if (enough && report.players > 1) {
+    const top = mean(report.winnerScore);
+    const bottom = mean(report.lastScore);
+    const gap = top - bottom;
+    if (top > 0) {
+      const numbers = `1位の${scoreName}は平均${num(top)}、最下位は平均${num(bottom)}で、差は平均${num(gap)}でした（全体では${report.allScore.min}〜${report.allScore.max}）。`;
+      const caveat = 'ボットには、でたらめに選ぶ型も混ざっています。人どうしで遊ぶと、差はこれより小さくなることがあります。';
+      if (gap / top < 0.15) {
+        out.push({
+          level: 'caution',
+          code: 'spread-narrow',
+          title: `${scoreName}の差がつきにくいです`,
+          detail: numbers,
+          hint: '差を広げたいときは、カードごとに得られる量の差を大きくするか、「カード1枚につき」のように重なってふくらむ効果を足すと広がります。',
+        });
+      } else if (gap / top >= 0.5) {
+        out.push({ level: 'good', code: 'spread-wide', title: `${scoreName}に幅が出ます`, detail: `${numbers}${caveat}` });
+      } else {
+        out.push({ level: 'note', code: 'spread', title: `${scoreName}の幅`, detail: `${numbers}${caveat}` });
+      }
+    }
+  }
+
   // --- 同点 ---
   if (enough && report.players > 1) {
     const tied = report.tiedGames / games;

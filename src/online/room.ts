@@ -5,7 +5,7 @@
 // 届いたメッセージをここの関数に渡し、結果を保存して全員に配る。
 // そのぶん、テストでは部屋をそのまま動かして確かめられる。
 
-import { addPlayersInPlace, applyChoicesInPlace, createGame, isLegalChoice } from '../engine/engine';
+import { addPlayersInPlace, applyChoicesInPlace, createGame, isLegalChoice, usesEffectPile } from '../engine/engine';
 import type { Choice, GameDef, GameState } from '../engine/types';
 import {
   ROOM_LIMITS,
@@ -464,6 +464,9 @@ function sharedGame(room: RoomState, ctx: Ctx): SharedGame | null {
     field: game.field.slice(),
     deck: game.deck.length,
     discard: game.discard.length,
+    effect: usesEffectPile(room.def)
+      ? { field: game.effectField.slice(), deck: game.effectDeck.length, discard: game.effectDiscard.length }
+      : null,
     deadline: room.deadline,
     table,
     board,

@@ -122,8 +122,9 @@ function chooseSmart(def: GameDef, s: GameState, player: number, rng: number): B
   if (options.length === 1) return { choice: options[0], rng };
 
   const base = cloneState({ ...s, players: [s.players[player]], log: [], quiet: true });
-  // 山札は「何が残っているか」だけを使う。並び順は捨てる。
+  // 山札は「何が残っているか」だけを使う。並び順は捨てる。効果の山も同じ。
   base.deck.sort();
+  base.effectDeck.sort();
   const horizon =
     def.end.rounds !== undefined
       ? Math.max(1, Math.min(HORIZON_MAX, def.end.rounds - s.round + 1))
@@ -149,7 +150,9 @@ function rollout(def: GameDef, base: GameState, first: Choice, seed: number, hor
   const sim = cloneState(base);
   const shuffled = shuffle(sim.deck, seed);
   sim.deck = shuffled.items;
-  sim.rng = shuffled.state;
+  const effect = shuffle(sim.effectDeck, shuffled.state);
+  sim.effectDeck = effect.items;
+  sim.rng = effect.state;
   let r = seed ^ 0x2545f491;
 
   applyChoicesInPlace(def, sim, [first]);

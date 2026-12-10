@@ -496,6 +496,30 @@ button.game-item {
 .ph-choose {
   --ph: var(--pc-orange);
 }
+.ph-trigger {
+  --ph: #12808a;
+}
+.stack-rule {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+.stack-rule .check {
+  align-items: flex-start;
+}
+.stack-rule .check input {
+  margin-top: 4px;
+}
+.stack-rule-help {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ph-clear {
+  --ph: var(--pc-gray, #7b8594);
+}
 .phase-blocks {
   list-style: none;
   margin: 0;
@@ -815,6 +839,9 @@ button.game-item {
 }
 .ew-onceNext {
   --tc: #2a72c0;
+}
+.ew-onReveal {
+  --tc: #12808a;
 }
 .ew-gameEnd {
   --tc: #7350b3;

@@ -189,6 +189,7 @@
 .w-onAcquire { background: #cf6a1f; }
 .w-everyRound { background: #2f8a45; }
 .w-onceNext { background: #2a72c0; }
+.w-onReveal { background: #12808a; }
 .w-gameEnd { background: #7350b3; }
 .what {
   display: flex;
@@ -471,10 +472,88 @@
     1px 1px 0 var(--card-edge),
     2px 4px 5px rgba(0, 0, 0, 0.3);
 }
+/* 効果の山は、選ぶ山と見分けがつくように裏の柄の色を変える */
+.pile.is-effect .pile-stack {
+  background: repeating-linear-gradient(45deg, #0f6f78 0 4px, #1b8f98 4px 8px);
+}
+.pile.is-effect.is-flat .pile-stack {
+  border-color: #1b8f98;
+  background: var(--card-paper);
+}
 .pile.is-empty .pile-stack {
   border: 2px dashed rgba(243, 238, 224, 0.4);
   background: transparent;
   box-shadow: none;
+}
+
+/* 効果の山からこのラウンドに出たカード */
+.effect-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(155, 222, 226, 0.35);
+  background: rgba(10, 58, 62, 0.38);
+}
+.effect-row-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  color: var(--felt-ink);
+  font-family: var(--font-card);
+  font-size: 15px;
+  font-weight: 500;
+}
+.effect-row-count {
+  font-family: var(--font-table);
+  font-size: 12px;
+  color: var(--felt-muted);
+}
+.effect-row-empty {
+  margin: 0;
+  max-width: none;
+  color: var(--felt-muted);
+  font-size: 13px;
+}
+.effect-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 14px 12px;
+}
+.effect-cards li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.effect-cards li:not(.is-hit) .gcard {
+  opacity: 0.72;
+}
+.effect-cards li.is-hit .gcard {
+  outline: 3px solid #f2c94c;
+  outline-offset: 1px;
+}
+.effect-hit,
+.effect-miss {
+  align-self: flex-start;
+  padding: 1px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.effect-hit {
+  background: #f2c94c;
+  color: #3a2c05;
+  font-weight: 700;
+}
+.effect-miss {
+  color: var(--felt-muted);
+  border: 1px solid rgba(243, 238, 224, 0.3);
 }
 .pile-text {
   display: flex;
@@ -1000,6 +1079,13 @@
     transform: translate(70px, -46px) rotate(12deg) scale(0.9);
   }
 }
+/* 狭い画面では横から飛んでこない（配る一瞬だけ、画面が横にはみ出すのを防ぐ） */
+@keyframes deal-narrow {
+  from {
+    opacity: 0;
+    transform: translateY(-40px) rotate(5deg) scale(0.9);
+  }
+}
 @keyframes drop {
   from {
     opacity: 0;
@@ -1093,8 +1179,16 @@
     min-width: 0;
     padding-right: 10px;
   }
-  .mat-cards {
+  .field-slot {
+    animation-name: deal-narrow;
+  }
+  .mat-cards,
+  .effect-cards {
     grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+  }
+  .piles {
+    flex-wrap: wrap;
+    gap: 10px 14px;
   }
   .play-actions .tbtn {
     flex: 1 1 auto;

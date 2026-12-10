@@ -24,14 +24,25 @@ export interface GameDef {
   /** 共通の山札に入るカード。 */
   cards: CardDef[];
   deck: {
-    /** 山札が足りなくなったとき：捨て札を切り直す / ゲームを終了する。 */
-    whenEmpty: 'reshuffle' | 'end';
+    /**
+     * 山札が足りなくなったとき：捨て札を切り直す / ゲームを終了する / 出せるぶんだけ出して続ける。
+     * 「効果の山」を使うゲームでは、場のカードは効果の山へ行くので、切り直す捨て札はできない。
+     */
+    whenEmpty: WhenEmpty;
   };
   /** 1ラウンドの中で、上から順に行うフェーズ。順番を入れ替えると別のゲームになる。 */
   phases: PhaseDef[];
   end: EndDef;
   victory: VictoryDef;
 }
+
+export type WhenEmpty = 'reshuffle' | 'end' | 'continue';
+
+/**
+ * 同じカードを何度も選んでいた人に、効果の山から出たカードの効果が何回出るか。
+ * single: 1枚出るごとに1回 / match: 選んだ回数まで（同じラウンドに出た枚数ぶん） / multiply: 1枚出るごとに、選んだ回数ぶん。
+ */
+export type StackRule = 'single' | 'match' | 'multiply';
 
 /** 駒やカードの色。木のコマによくある色から選ぶ。 */
 export type PaletteColor = 'red' | 'blue' | 'green' | 'yellow' | 'purple' | 'orange' | 'pink' | 'gray';
@@ -75,6 +86,8 @@ export type Timing =
   | 'everyRound'
   /** 選んだあと、最初の効果処理フェーズで1回だけ。 */
   | 'onceNext'
+  /** 効果の山からこのカードが出たとき（選んでいた人だけ）。 */
+  | 'onReveal'
   /** ゲーム終了時。 */
   | 'gameEnd';
 
@@ -99,8 +112,19 @@ export type Amount =
   | { type: 'perCounter'; counter: string; per: number; value: number };
 
 export type PhaseDef =
-  /** 場のカードを捨て札にして、共通の山札から count 枚めくる。 */
-  | { type: 'reveal'; count: number }
+  /**
+   * 場に残っているカードを片づけて、共通の山札からめくる。
+   * 枚数は1ラウンド目が count、そのあと1ラウンドごとに grow ずつ増える（max があればそこまで）。
+   */
+  | { type: 'reveal'; count: number; grow?: number; max?: number }
+  /**
+   * 効果の山からめくる。めくられたカードを選んでいた人に、そのカードの「効果の山から出たとき」の効果が出る。
+   * このフェーズがあるゲームでは、片づけた場のカードは捨て札ではなく、効果の山の捨て札へ行く
+   * （選ばれたかどうかにかかわらず、場に出たカードがすべて効果の山に加わっていく）。
+   */
+  | { type: 'trigger'; count: number; grow?: number; max?: number; stack?: StackRule }
+  /** 場のカードと、効果の山から出ていたカードを片づける。 */
+  | { type: 'clear' }
   /** 各自の場のカードの「毎ラウンド」「次に1回だけ」の効果を処理する。 */
   | { type: 'resolve' }
   /**
@@ -174,6 +198,11 @@ export interface GameState {
   deck: string[];
   field: string[];
   discard: string[];
+  /** 効果の山。使わないゲームでは空のまま。 */
+  effectDeck: string[];
+  /** 効果の山からめくられて、いま表になっているカード。 */
+  effectField: string[];
+  effectDiscard: string[];
   players: PlayerState[];
   status: 'playing' | 'ended';
   /** 終わった理由（人が読む文）。 */

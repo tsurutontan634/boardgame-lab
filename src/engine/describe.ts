@@ -1,20 +1,51 @@
 // ゲーム定義から、人が読むルール文とカードの文面を作る。
 // 文面は必ず定義から作るので、「書いてあるルール」と「実際の動き」が食い違わない。
 
-import type { Action, CardDef, CardEffect, GameDef, PhaseDef, Timing } from './types';
+import { DEFAULT_STACK, usesEffectPile } from './engine';
+import type { Action, CardDef, CardEffect, GameDef, PhaseDef, StackRule, Timing } from './types';
 
 const TIMING_LABEL: Record<Timing, string> = {
   onAcquire: '選んだとき',
   everyRound: '毎ラウンド',
   onceNext: '次に1回だけ',
+  onReveal: '効果の山から出たとき',
   gameEnd: 'ゲーム終了時',
 };
 
 export const PHASE_LABEL: Record<PhaseDef['type'], string> = {
   reveal: '場を公開する',
+  trigger: '効果の山をめくる',
   resolve: '効果を処理する',
   choose: '全員が同時に選ぶ',
+  clear: '場を片づける',
 };
+
+export const STACK_LABEL: Record<StackRule, string> = {
+  single: '出た1枚につき1回',
+  match: '自分が選んだ回数まで',
+  multiply: '選んだ回数ぶん、何倍にもなる',
+};
+
+/** 同じカードを何度も選んだ人に、効果が何回出るかの説明。 */
+export function describeStack(stack: StackRule): string {
+  switch (stack) {
+    case 'single':
+      return '同じカードを何度選んでいても、出た1枚につき効果は1回。';
+    case 'match':
+      return '同じカードが同時に何枚も出たときは、自分が選んだ回数まで効果を得る（2回選んでいれば2枚ぶんまで）。';
+    case 'multiply':
+      return '同じカードを2回選んでいれば、出た1枚につき効果は2回（選んだ回数ぶん）。';
+  }
+}
+
+/** めくる枚数の言い方。増えていく設定なら、増え方も書く。 */
+export function describeCount(phase: { count: number; grow?: number; max?: number }): string {
+  const grow = phase.grow ?? 0;
+  if (grow <= 0) return `${phase.count}枚`;
+  const cap = phase.max !== undefined ? `、${phase.max}枚まで` : '';
+  if (phase.count === grow && grow === 1) return `ラウンドの数と同じ枚数（1ラウンド目は1枚、2ラウンド目は2枚${cap}）`;
+  return `1ラウンド目は${phase.count}枚、そのあと1ラウンドごとに${grow}枚ずつ増やした枚数（${phase.max !== undefined ? `${phase.max}枚まで` : '上限なし'}）`;
+}
 
 function name(def: GameDef, counterId: string): string {
   return def.counters.find((c) => c.id === counterId)?.name ?? counterId;
@@ -53,17 +84,35 @@ export function describeCost(def: GameDef, card: CardDef): string {
   return `${name(def, card.cost.counter)}${card.cost.amount}`;
 }
 
+/** 「3枚」「ラウンドの数と同じ枚数（…）を」のように、「めくる」の前に置ける形にする。 */
+function countPhrase(phase: { count: number; grow?: number; max?: number }): string {
+  return (phase.grow ?? 0) > 0 ? `${describeCount(phase)}を` : describeCount(phase);
+}
+
 export function describePhase(def: GameDef, phase: PhaseDef): string {
+  const twoPiles = usesEffectPile(def);
   switch (phase.type) {
     case 'reveal':
-      return `場に残っているカードを捨て札にし、共通の山札から${phase.count}枚めくって場に並べる。`;
+      return twoPiles
+        ? `場に残っているカードを効果の山の捨て札に置き、選ぶ山から${countPhrase(phase)}めくって場に並べる。`
+        : `場に残っているカードを捨て札にし、共通の山札から${countPhrase(phase)}めくって場に並べる。`;
+    case 'trigger':
+      return `前に出ていたカードを効果の山の捨て札に置き、効果の山から${countPhrase(phase)}めくる。めくられたカードを選んでいた人は、そのカードの「効果の山から出たとき」の効果を得る。${describeStack(phase.stack ?? DEFAULT_STACK)}`;
+    case 'clear':
+      return twoPiles
+        ? '場のカード（選ばれたものも、選ばれなかったものも）と、効果の山から出ていたカードを、すべて効果の山の捨て札に置く。'
+        : '場のカードを捨て札に置く。';
     case 'resolve':
       return '各自、自分の場のカードの「毎ラウンド」と「次に1回だけ」の効果を、置いた順に処理する。';
     case 'choose': {
       const pass = phase.pass
         ? `選ばずにパスしてもよい（パスすると${name(def, phase.pass.counter)}${signed(phase.pass.amount)}）。`
         : '選ばずにパスしてもよい。';
-      return `場のカードから1枚を選び、コストを払って自分の場に置く。${pass}同じカードを複数人が選んでもよい。全員が選び終えたら同時に公開する。`;
+      const pay = def.cards.some((c) => c.cost && c.cost.amount > 0) ? 'コストを払って' : '';
+      const take = twoPiles
+        ? `場のカードから1枚を選び、${pay}自分が選んだカードとして記録する（カードそのものは場に残る）。`
+        : `場のカードから1枚を選び、${pay}自分の場に置く。`;
+      return `${take}${pass}同じカードを複数人が選んでもよい。全員が選び終えたら同時に公開する。`;
     }
   }
 }
@@ -86,12 +135,15 @@ export function describeRules(def: GameDef): RuleSection[] {
         : `${def.players.min}〜${def.players.max}人`;
   const start = def.counters.map((c) => `${c.name}${c.initial}`).join('、');
 
+  const twoPiles = usesEffectPile(def);
   const setup: RuleSection = {
     heading: '準備',
     numbered: false,
     lines: [
       `人数：${players}。`,
-      `カード${totalCards}枚（${kinds}種類）をよく切って、全員共通の山札にする。`,
+      twoPiles
+        ? `カード${totalCards}枚（${kinds}種類）をよく切って、全員共通の「選ぶ山」にする。「効果の山」は空のまま始める。`
+        : `カード${totalCards}枚（${kinds}種類）をよく切って、全員共通の山札にする。`,
       `各プレイヤーは ${start} を持って始める。`,
     ],
   };
@@ -102,14 +154,21 @@ export function describeRules(def: GameDef): RuleSection[] {
     lines: def.phases.map((p) => `${PHASE_LABEL[p.type]}：${describePhase(def, p)}`),
   };
 
+  // 効果の山を使うゲームでは、選ぶ山には切り直す捨て札がない
+  const whenEmpty = twoPiles && def.deck.whenEmpty === 'reshuffle' ? 'continue' : def.deck.whenEmpty;
+  const pileName = twoPiles ? '選ぶ山' : '山札';
+  const emptyLine =
+    whenEmpty === 'reshuffle'
+      ? '捨て札を切り直して、新しい山札にする。'
+      : whenEmpty === 'end'
+        ? `${pileName}がめくる枚数に足りなくなった時点で、ゲームを終了する。`
+        : `${pileName}が尽きても切り直さない。出せるぶんだけ出して続ける。`;
   const deck: RuleSection = {
     heading: '山札が尽きたとき',
     numbered: false,
-    lines: [
-      def.deck.whenEmpty === 'reshuffle'
-        ? '捨て札を切り直して、新しい山札にする。'
-        : 'めくる枚数に足りなくなった時点で、ゲームを終了する。',
-    ],
+    lines: twoPiles
+      ? [emptyLine, '効果の山が尽きたら、効果の山の捨て札を切り直して、新しい効果の山にする。']
+      : [emptyLine],
   };
 
   const endLines: string[] = [];
@@ -133,6 +192,12 @@ export function describeRules(def: GameDef): RuleSection[] {
     deck,
     { heading: 'ゲームの終了', numbered: false, lines: endLines },
     { heading: '勝敗', numbered: false, lines: [victoryLine] },
-    { heading: '補足', numbered: false, lines: ['数値は0より小さくならない。'] },
+    {
+      heading: '補足',
+      numbered: false,
+      lines: def.phases.some((p) => p.type === 'choose')
+        ? ['数値は0より小さくならない。', '場にカードが1枚もないときは、全員がパスしたものとして先へ進む。']
+        : ['数値は0より小さくならない。'],
+    },
   ];
 }

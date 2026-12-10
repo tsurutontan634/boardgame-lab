@@ -122,6 +122,8 @@ export interface SharedGame {
   field: string[];
   deck: number;
   discard: number;
+  /** 効果の山を使うゲームのときだけ入る。いま表になっているカードと、山・捨て札の枚数。 */
+  effect: { field: string[]; deck: number; discard: number } | null;
   /** 締め切りの時刻（ミリ秒）。制限なしは null。 */
   deadline: number | null;
   /** 全員の席。大人数のときは null。 */

@@ -1,7 +1,16 @@
 // 卓の上に並ぶ部品。一人回しとオンライン対戦の両方で使う。
 
 import { useMemo } from 'react';
-import { PHASE_LABEL, getCard, type Choice, type ChoiceOption, type GameDef } from '../../engine';
+import {
+  DEFAULT_STACK,
+  PHASE_LABEL,
+  getCard,
+  triggerTimes,
+  usesEffectPile,
+  type Choice,
+  type ChoiceOption,
+  type GameDef,
+} from '../../engine';
 import { GameCard } from './GameCard';
 import { CounterIcon, Meeple, playerColor } from './pieces';
 
@@ -37,15 +46,109 @@ export function RoundTrack({ def, round }: { def: GameDef; round: number }) {
   );
 }
 
-export function Pile({ label, count, flat }: { label: string; count: number; flat?: boolean }) {
+export function Pile({ label, count, flat, kind }: { label: string; count: number; flat?: boolean; kind?: 'effect' }) {
   return (
-    <div className={`pile${flat ? ' is-flat' : ''}${count === 0 ? ' is-empty' : ''}`}>
+    <div className={`pile${flat ? ' is-flat' : ''}${kind ? ` is-${kind}` : ''}${count === 0 ? ' is-empty' : ''}`}>
       <span className="pile-stack" aria-hidden="true" />
       <span className="pile-text">
         {label}
         <b>{count}</b>
       </span>
     </div>
+  );
+}
+
+interface PilesProps {
+  def: GameDef;
+  deck: number;
+  discard: number;
+  /** 効果の山を使うゲームのときだけ渡す。 */
+  effect?: { deck: number; discard: number } | null;
+}
+
+/** 卓の右上に並ぶ山。効果の山を使うゲームでは、選ぶ山・効果の山・その捨て札を並べる。 */
+export function Piles({ def, deck, discard, effect }: PilesProps) {
+  if (usesEffectPile(def) && effect) {
+    return (
+      <div className="piles">
+        <Pile label="選ぶ山" count={deck} />
+        <Pile label="効果の山" count={effect.deck} kind="effect" />
+        <Pile label="効果の捨て札" count={effect.discard} kind="effect" flat />
+      </div>
+    );
+  }
+  return (
+    <div className="piles">
+      <Pile label="山札" count={deck} />
+      <Pile label="捨て札" count={discard} flat />
+    </div>
+  );
+}
+
+interface EffectRowProps {
+  def: GameDef;
+  /** 効果の山からめくられて、いま表になっているカード。 */
+  cards: readonly string[];
+  /** 見ている人が選んだカード。効果が出たカードに印を付けるのに使う。いなければ省く。 */
+  tableau?: readonly { cardId: string }[];
+  /** 見ている人の呼び方（「あなた」「プレイヤー1」など）。 */
+  who?: string;
+}
+
+/** 効果の山からこのラウンドに出たカード。同じカードはまとめて、見ている人に効果が出た回数を添える。 */
+export function EffectRow({ def, cards, tableau, who = 'あなた' }: EffectRowProps) {
+  const groups = useMemo(() => {
+    const trigger = def.phases.find((p) => p.type === 'trigger');
+    const stack = (trigger?.type === 'trigger' ? trigger.stack : undefined) ?? DEFAULT_STACK;
+    const order: string[] = [];
+    const revealed = new Map<string, number>();
+    for (const id of cards) {
+      if (!revealed.has(id)) order.push(id);
+      revealed.set(id, (revealed.get(id) ?? 0) + 1);
+    }
+    return order.map((cardId) => {
+      const card = getCard(def, cardId);
+      const count = revealed.get(cardId)!;
+      const owned = tableau ? tableau.filter((c) => c.cardId === cardId).length : 0;
+      const hasEffect = card.effects.some((e) => e.when === 'onReveal');
+      let times = 0;
+      if (hasEffect) for (let k = 1; k <= count; k++) times += triggerTimes(stack, owned, k);
+      return { card, count, owned, times };
+    });
+  }, [def, cards, tableau]);
+
+  if (!usesEffectPile(def)) return null;
+  return (
+    <section className="effect-row" aria-label="効果の山から出たカード">
+      <h3 className="effect-row-title">
+        効果の山から出たカード
+        <span className="effect-row-count">{cards.length}枚</span>
+      </h3>
+      {groups.length === 0 ? (
+        <p className="effect-row-empty">まだ出ていません。場に出たカードが、あとで効果の山に加わります。</p>
+      ) : (
+        <ul className="effect-cards">
+          {groups.map(({ card, count, owned, times }) => (
+            <li key={card.id} className={times > 0 ? 'is-hit' : owned > 0 ? 'is-owned' : undefined}>
+              <GameCard
+                def={def}
+                card={card}
+                size="sm"
+                badge={count > 1 ? <span className="times">×{count}</span> : undefined}
+              />
+              {tableau &&
+                (times > 0 ? (
+                  <span className="effect-hit">
+                    {who}に効果{times > 1 ? ` ×${times}` : ''}
+                  </span>
+                ) : (
+                  <span className="effect-miss">{owned > 0 ? '効果なし' : '選んでいない'}</span>
+                ))}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -157,6 +260,8 @@ interface MatProps {
 
 /** 自分の場。選んだカードが、種類ごとにまとまって並ぶ。 */
 export function Mat({ def, name, seat, tableau, newestRound }: MatProps) {
+  // 効果の山を使うゲームでは、カードそのものは山へ行き、手元に残るのは「選んだ」という記録
+  const title = usesEffectPile(def) ? `${name}が選んだカード` : `${name}の場`;
   const groups = useMemo(() => {
     const map = new Map<string, { count: number; isNew: boolean }>();
     for (const inst of tableau) {
@@ -169,9 +274,9 @@ export function Mat({ def, name, seat, tableau, newestRound }: MatProps) {
   }, [def, tableau, newestRound]);
 
   return (
-    <section className={`mat p-${playerColor(seat)}`} role="tabpanel" aria-label={`${name}の場`}>
+    <section className={`mat p-${playerColor(seat)}`} role="tabpanel" aria-label={title}>
       <h2 className="mat-title">
-        {name}の場
+        {title}
         <span className="mat-count">{tableau.length}枚</span>
       </h2>
       {groups.length === 0 ? (

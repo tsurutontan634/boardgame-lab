@@ -20,10 +20,17 @@ import type {
   PhaseDef,
   PlayerState,
   RankingEntry,
+  StackRule,
 } from './types';
 
 /** 終了条件に届かない定義でも止まるようにする安全装置。 */
 export const MAX_ROUNDS = 500;
+
+/** どんな設定でも、一度にめくるのはこの枚数まで。 */
+export const REVEAL_CAP = 40;
+
+/** 効果の山のブロックで、重なり方を決めていないときの扱い。 */
+export const DEFAULT_STACK: StackRule = 'match';
 
 // ---------------------------------------------------------------------------
 // 定義を引くための小さな関数
@@ -51,6 +58,21 @@ export function counterName(def: GameDef, counterId: string): string {
 
 export function currentPhase(def: GameDef, state: GameState): PhaseDef | null {
   return def.phases[state.phaseIndex] ?? null;
+}
+
+/**
+ * 「効果の山」を使うゲームか。効果の山をめくるフェーズがあれば使う。
+ * 使うゲームでは、片づけた場のカードが捨て札ではなく効果の山へ行く。
+ */
+export function usesEffectPile(def: GameDef): boolean {
+  return def.phases.some((p) => p.type === 'trigger');
+}
+
+/** そのラウンドにめくる枚数。1ラウンド目が count で、1ラウンドごとに grow ずつ増える。 */
+export function revealCount(phase: { count: number; grow?: number; max?: number }, round: number): number {
+  const wanted = phase.count + (phase.grow ?? 0) * (round - 1);
+  const top = Math.min(phase.max ?? REVEAL_CAP, REVEAL_CAP);
+  return Math.max(0, Math.min(wanted, top));
 }
 
 // ---------------------------------------------------------------------------
@@ -84,6 +106,9 @@ export function createGame(
     deck: shuffled.items,
     field: [],
     discard: [],
+    effectDeck: [],
+    effectField: [],
+    effectDiscard: [],
     players: playerNames.map((name, i) => ({
       id: `p${i + 1}`,
       name,
@@ -120,6 +145,17 @@ export function addPlayersInPlace(def: GameDef, s: GameState, names: readonly st
   }
 }
 
+/**
+ * 前の版で保存した状態を、いまの形に合わせる。渡した状態を直接書き換える。
+ * 進行中の部屋は、サイトを更新したあとも続きから遊べるようにしたいので、足した項目をここで補う。
+ */
+export function upgradeState(s: GameState): GameState {
+  s.effectDeck ??= [];
+  s.effectField ??= [];
+  s.effectDiscard ??= [];
+  return s;
+}
+
 /** 状態の写しを作る。写しを書き換えても元は変わらない。 */
 export function cloneState(s: GameState): GameState {
   return {
@@ -127,6 +163,9 @@ export function cloneState(s: GameState): GameState {
     deck: s.deck.slice(),
     field: s.field.slice(),
     discard: s.discard.slice(),
+    effectDeck: s.effectDeck.slice(),
+    effectField: s.effectField.slice(),
+    effectDiscard: s.effectDiscard.slice(),
     players: s.players.map(clonePlayer),
     ranking: s.ranking ? s.ranking.map((r) => ({ ...r })) : null,
     // 記録の1行1行は書き換えないので、並びだけ写す
@@ -326,32 +365,72 @@ function run(def: GameDef, s: GameState, obs?: Observer): void {
     const phase = def.phases[s.phaseIndex];
     switch (phase.type) {
       case 'reveal':
-        if (doReveal(def, s, phase.count, obs)) s.phaseIndex++;
+        if (doReveal(def, s, revealCount(phase, s.round), obs)) s.phaseIndex++;
+        break;
+      case 'trigger':
+        doTrigger(def, s, phase, obs);
+        s.phaseIndex++;
+        break;
+      case 'clear':
+        clearField(def, s);
+        clearEffectField(s);
+        s.phaseIndex++;
         break;
       case 'resolve':
         doResolve(def, s, obs);
         s.phaseIndex++;
         break;
       case 'choose':
-        s.awaiting = 'choices';
+        if (s.field.length === 0) {
+          // 選べるカードが1枚もないときは、全員がパスしたものとして先へ進む
+          passAll(def, s, phase);
+          s.phaseIndex++;
+        } else {
+          s.awaiting = 'choices';
+        }
         break;
     }
   }
 }
 
+/** 場にカードがないとき：全員がパスしたことにする（パスでもらえる数値はもらえる）。 */
+function passAll(def: GameDef, s: GameState, phase: Extract<PhaseDef, { type: 'choose' }>): void {
+  const pass = phase.pass;
+  if (pass) for (const p of s.players) addCounter(p, pass.counter, pass.amount);
+  log(s, undefined, () =>
+    pass
+      ? `場にカードがないので、全員パス（${counterName(def, pass.counter)} ${signed(pass.amount)}）`
+      : '場にカードがないので、全員パス',
+  );
+}
+
+/** 場のカードを片づける。効果の山を使うゲームでは、効果の山の捨て札へ行く。 */
+function clearField(def: GameDef, s: GameState): void {
+  if (s.field.length === 0) return;
+  (usesEffectPile(def) ? s.effectDiscard : s.discard).push(...s.field);
+  s.field = [];
+}
+
+/** 効果の山から出ていたカードを、効果の山の捨て札へ片づける。 */
+function clearEffectField(s: GameState): void {
+  if (s.effectField.length === 0) return;
+  s.effectDiscard.push(...s.effectField);
+  s.effectField = [];
+}
+
 /** 場を公開する。ゲームが終了した場合は false を返す。 */
 function doReveal(def: GameDef, s: GameState, count: number, obs?: Observer): boolean {
-  s.discard.push(...s.field);
-  s.field = [];
+  clearField(def, s);
 
   if (def.deck.whenEmpty === 'end' && s.deck.length < count) {
-    finish(def, s, 'deck', '山札が尽きた', obs);
+    finish(def, s, 'deck', usesEffectPile(def) ? '選ぶ山が尽きた' : '山札が尽きた', obs);
     return false;
   }
 
   for (let i = 0; i < count; i++) {
     if (s.deck.length === 0) {
-      if (s.discard.length === 0) break; // めくれるカードがもうない
+      // 切り直さない設定か、切り直す捨て札がなければ、出せるぶんだけで続ける
+      if (def.deck.whenEmpty !== 'reshuffle' || s.discard.length === 0) break;
       const shuffled = shuffle(s.discard, s.rng);
       s.deck = shuffled.items;
       s.rng = shuffled.state;
@@ -366,6 +445,77 @@ function doReveal(def: GameDef, s: GameState, count: number, obs?: Observer): bo
     return names ? `場を公開：${names}` : '場に公開できるカードがない';
   });
   return true;
+}
+
+/**
+ * 効果の山からめくり、めくられたカードを選んでいた人に「効果の山から出たとき」の効果を出す。
+ * 効果の山が尽きたら、効果の山の捨て札を切り直す。どちらも空なら、めくれるぶんだけで終える。
+ */
+function doTrigger(
+  def: GameDef,
+  s: GameState,
+  phase: Extract<PhaseDef, { type: 'trigger' }>,
+  obs?: Observer,
+): void {
+  clearEffectField(s);
+
+  const count = revealCount(phase, s.round);
+  for (let i = 0; i < count; i++) {
+    if (s.effectDeck.length === 0) {
+      if (s.effectDiscard.length === 0) break;
+      const shuffled = shuffle(s.effectDiscard, s.rng);
+      s.effectDeck = shuffled.items;
+      s.rng = shuffled.state;
+      s.effectDiscard = [];
+      log(s, undefined, () => '効果の山が尽きたので、効果の山の捨て札を切り直した');
+    }
+    s.effectField.push(s.effectDeck.pop()!);
+  }
+
+  log(s, undefined, () => {
+    const names = s.effectField.map((id) => `「${getCard(def, id).name}」`).join(' ');
+    return names ? `効果の山から：${names}` : '効果の山には、まだめくれるカードがない';
+  });
+
+  const stack = phase.stack ?? DEFAULT_STACK;
+  // 同じカードが、このフェーズで何枚目に出たか
+  const nth = new Map<string, number>();
+  for (const cardId of s.effectField) {
+    const k = (nth.get(cardId) ?? 0) + 1;
+    nth.set(cardId, k);
+    const card = getCard(def, cardId);
+    const effects = card.effects.filter((e) => e.when === 'onReveal');
+    if (effects.length === 0) continue;
+    s.players.forEach((p, pi) => {
+      const times = triggerTimes(stack, countOwned(p, cardId), k);
+      for (let t = 0; t < times; t++) {
+        for (const effect of effects) applyAction(def, s, pi, card, effect.action, obs);
+      }
+    });
+  }
+}
+
+/** そのカードを何回選んでいるか。 */
+function countOwned(p: PlayerState, cardId: string): number {
+  let n = 0;
+  for (const instance of p.tableau) if (instance.cardId === cardId) n++;
+  return n;
+}
+
+/**
+ * 同じカードの k 枚目が出たとき、それを owned 回選んでいる人に効果が何回出るか。
+ * 選んでいない人には出ない。
+ */
+export function triggerTimes(stack: StackRule, owned: number, k: number): number {
+  if (owned <= 0) return 0;
+  switch (stack) {
+    case 'single':
+      return 1;
+    case 'match':
+      return owned >= k ? 1 : 0;
+    case 'multiply':
+      return owned;
+  }
 }
 
 function doResolve(def: GameDef, s: GameState, obs?: Observer): void {

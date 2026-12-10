@@ -2,6 +2,7 @@
 // ここにあるのは定義を読むだけで分かる指摘。実際に何百回も回して分かる指摘
 // （強すぎる選び方、選ばれないカードなど）は、自動プレイの側で扱う。
 
+import { revealCount, usesEffectPile } from './engine';
 import { LIMITS } from './schema';
 import type { Action, Amount, GameDef, Issue } from './types';
 
@@ -95,22 +96,48 @@ export function validateDef(def: GameDef): Issue[] {
   const firstChoose = def.phases.findIndex((p) => p.type === 'choose');
   const hasResolve = def.phases.some((p) => p.type === 'resolve');
 
+  const twoPiles = usesEffectPile(def);
+  const hasOnReveal = def.cards.some((c) => c.effects.some((e) => e.when === 'onReveal'));
+
   def.phases.forEach((phase, i) => {
     const where = `phases.${i}`;
-    if (phase.type === 'reveal') {
+    if (phase.type === 'reveal' || phase.type === 'trigger') {
       if (phase.count < 1) error(where, 'めくる枚数は1枚以上にしてください。');
-      if (phase.count > LIMITS.reveal) error(where, `一度にめくる枚数は${LIMITS.reveal}枚までにしてください。`);
-      if (totalCards > 0 && phase.count > totalCards) {
-        warning(where, `一度にめくる枚数（${phase.count}枚）が、山札の総数（${totalCards}枚）より多くなっています。`);
+      if (phase.count > LIMITS.reveal) error(where, `最初にめくる枚数は${LIMITS.reveal}枚までにしてください。`);
+      const grow = phase.grow ?? 0;
+      if (grow < 0) error(where, 'めくる枚数を増やす数がマイナスです。');
+      if (grow > LIMITS.reveal) error(where, `1ラウンドごとに増やす枚数は${LIMITS.reveal}枚までにしてください。`);
+      if (phase.max !== undefined) {
+        if (phase.max < phase.count) error(where, 'めくる枚数の上限が、最初にめくる枚数より小さくなっています。');
+        if (phase.max > LIMITS.revealMax) error(where, `めくる枚数の上限は${LIMITS.revealMax}枚までにしてください。`);
       }
+    }
+    if (phase.type === 'reveal' && totalCards > 0 && phase.count > totalCards) {
+      warning(where, `一度にめくる枚数（${phase.count}枚）が、山札の総数（${totalCards}枚）より多くなっています。`);
     }
     if (phase.type === 'choose' && phase.pass) checkCounter(where, phase.pass.counter);
   });
 
+  // --- 効果の山 ---
+  if (twoPiles && !hasOnReveal) {
+    warning('phases', '効果の山をめくるフェーズがありますが、「効果の山から出たとき」の効果を持つカードがありません。めくっても何も起きません。');
+  }
+  if (!twoPiles && hasOnReveal) {
+    warning('phases', '「効果の山から出たとき」の効果を持つカードがありますが、効果の山をめくるフェーズがありません。この効果は一度も出ません。');
+  }
+  if (twoPiles && def.deck.whenEmpty === 'reshuffle') {
+    warning('deck', '効果の山を使うゲームでは、場のカードが効果の山へ行くので、選ぶ山を切り直せません。「山札がなくなったとき」を選び直してください（このままだと、尽きたあとは場に何も出ないまま続きます）。');
+  }
+
   if (firstChoose === -1) {
     warning('phases', 'プレイヤーが選ぶフェーズがありません。誰が遊んでも同じ結果になります。');
   } else if (firstReveal === -1) {
-    warning('phases', '場を公開するフェーズがないので、パスしか選べません。');
+    warning(
+      'phases',
+      twoPiles
+        ? '場を公開するフェーズがないので、パスしか選べず、効果の山にもカードが入りません。'
+        : '場を公開するフェーズがないので、パスしか選べません。',
+    );
   } else if (firstChoose < firstReveal) {
     warning('phases', '場を公開する前に選ぶ順番になっています。1ラウンド目は場が空のまま選ぶことになります。');
   }
@@ -138,13 +165,25 @@ export function validateDef(def: GameDef): Issue[] {
   }
 
   // --- 山札の枚数とラウンド数の食い違い ---
-  const revealPerRound = def.phases.reduce((sum, p) => sum + (p.type === 'reveal' ? Math.max(0, p.count) : 0), 0);
-  if (def.deck.whenEmpty === 'end' && revealPerRound > 0 && totalCards > 0) {
-    const playable = Math.floor(totalCards / revealPerRound);
-    if (rounds !== undefined && playable < rounds) {
+  // 切り直さない山札は、めくるたびに減っていく。決めたラウンド数まで足りるかを数える。
+  const reveals = def.phases.filter((p) => p.type === 'reveal');
+  const refills = def.deck.whenEmpty === 'reshuffle' && !twoPiles;
+  if (!refills && reveals.length > 0 && totalCards > 0 && rounds !== undefined && rounds >= 1 && rounds <= LIMITS.rounds) {
+    let left = totalCards;
+    let playable = 0;
+    for (let r = 1; r <= rounds; r++) {
+      const need = reveals.reduce((sum, p) => sum + revealCount(p, r), 0);
+      if (need > left) break;
+      left -= need;
+      playable++;
+    }
+    if (playable < rounds) {
+      const pile = twoPiles ? '選ぶ山' : '山札';
       warning(
         'deck',
-        `山札（${totalCards}枚）が先に尽きるため、${rounds}ラウンドに届かず${playable}ラウンドで終了します。`,
+        def.deck.whenEmpty === 'end'
+          ? `${pile}（${totalCards}枚）が先に尽きるため、${rounds}ラウンドに届かず${playable}ラウンドで終了します。`
+          : `${pile}（${totalCards}枚）は${playable + 1}ラウンド目で足りなくなります。そのあとは、場に出るカードが減ったまま続きます。`,
       );
     }
   }
