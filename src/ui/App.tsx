@@ -6,6 +6,7 @@ import { SoloPlay } from './SoloPlay';
 import { TestPage } from './TestPage';
 import { EditorPage } from './editor/EditorPage';
 import { routeToHash, useRoute } from './route';
+import { leaveSite, useGate } from './useGate';
 import { useGame } from './useLibrary';
 
 // 定義が書き換わったら（別のタブで編集したときなど）、遊びやテストを最初からやり直す。
@@ -24,6 +25,7 @@ function versionOf(def: GameDef): number {
 export function App() {
   const route = useRoute();
   const { def, mine } = useGame(route.screen === 'home' ? undefined : route.gameId);
+  const gate = useGate();
   const playable = useMemo(() => (def ? !validateDef(def).some((i) => i.level === 'error') : false), [def]);
 
   // 開けない画面を指しているときは、ゲームのページを出す
@@ -40,7 +42,14 @@ export function App() {
           <span className="brand-mark" aria-hidden="true" />
           ボードゲーム工房
         </a>
-        <span className="topbar-note">内々の実験用</span>
+        <span className="topbar-side">
+          <span className="topbar-note">内々の実験用</span>
+          {gate === 'on' && (
+            <button type="button" className="topbar-leave" title="合言葉の画面に戻ります" onClick={() => void leaveSite()}>
+              出る
+            </button>
+          )}
+        </span>
       </header>
 
       <main className="main">

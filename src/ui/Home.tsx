@@ -3,6 +3,7 @@ import type { GameDef } from '../engine';
 import { games as samples } from '../games';
 import { createStarter, importGame } from '../store/library';
 import { navigate, routeToHash } from './route';
+import { useGate } from './useGate';
 import { currentGames, saveGame, useLibrary, useSaveError } from './useLibrary';
 
 function meta(def: GameDef): string {
@@ -37,6 +38,7 @@ function GameItem({ def, kind }: { def: GameDef; kind: string }) {
 export function Home() {
   const mine = useLibrary();
   const saveError = useSaveError();
+  const gate = useGate();
   const [importError, setImportError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -67,6 +69,11 @@ export function Home() {
       <section className="stack">
         <h1>ゲーム一覧</h1>
         <p className="lead">自分のゲームを作るか、サンプルを開いて試してみてください。</p>
+        {gate === 'off' && (
+          <p className="notice">
+            このサイトは、まだ合言葉で守られていません。アドレスを知っている人は誰でも開けます。Cloudflareの管理画面で合言葉を設定すると、入り口に合言葉の画面が出るようになります。
+          </p>
+        )}
       </section>
 
       <section className="stack">
