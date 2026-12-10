@@ -1,13 +1,37 @@
-import { findGame } from '../games';
+import { useMemo } from 'react';
+import { validateDef, type GameDef } from '../engine';
 import { GamePage } from './GamePage';
 import { Home } from './Home';
 import { SoloPlay } from './SoloPlay';
 import { TestPage } from './TestPage';
+import { EditorPage } from './editor/EditorPage';
 import { routeToHash, useRoute } from './route';
+import { useGame } from './useLibrary';
+
+// 定義が書き換わったら（別のタブで編集したときなど）、遊びやテストを最初からやり直す。
+// そのための「何番目の版か」を、定義そのものに結び付けて数える。
+const versions = new WeakMap<GameDef, number>();
+let nextVersion = 1;
+function versionOf(def: GameDef): number {
+  let version = versions.get(def);
+  if (version === undefined) {
+    version = nextVersion++;
+    versions.set(def, version);
+  }
+  return version;
+}
 
 export function App() {
   const route = useRoute();
-  const def = route.screen === 'home' ? undefined : findGame(route.gameId);
+  const { def, mine } = useGame(route.screen === 'home' ? undefined : route.gameId);
+  const playable = useMemo(() => (def ? !validateDef(def).some((i) => i.level === 'error') : false), [def]);
+
+  // 開けない画面を指しているときは、ゲームのページを出す
+  // （サンプルの編集、エラーが残っているゲームの一人回しやテスト）
+  const screen =
+    (route.screen === 'edit' && !mine) || ((route.screen === 'play' || route.screen === 'test') && !playable)
+      ? 'game'
+      : route.screen;
 
   return (
     <div className="app">
@@ -24,16 +48,24 @@ export function App() {
         {route.screen !== 'home' && !def && (
           <div className="stack">
             <h1>ゲームが見つかりません</h1>
+            <p>このブラウザに保存されていないか、削除されたゲームです。</p>
             <p>
               <a href={routeToHash({ screen: 'home' })}>ゲーム一覧へ戻る</a>
             </p>
           </div>
         )}
-        {route.screen === 'game' && def && <GamePage def={def} />}
-        {route.screen === 'test' && def && <TestPage key={def.id} def={def} />}
-        {route.screen === 'play' && def && (
-          // 人数や山札の並びが変わったら、遊びの状態を作り直す
-          <SoloPlay key={`${def.id}/${route.players}/${route.seed}`} def={def} players={route.players} seed={route.seed} />
+        {def && screen === 'game' && <GamePage key={def.id} def={def} mine={mine} />}
+        {def && screen === 'edit' && <EditorPage key={def.id} def={def} />}
+        {def && screen === 'test' && <TestPage key={`${def.id}/${versionOf(def)}`} def={def} editable={mine} />}
+        {def && screen === 'play' && route.screen === 'play' && (
+          // 人数や山札の並び、定義が変わったら、遊びの状態を作り直す
+          <SoloPlay
+            key={`${def.id}/${route.players}/${route.seed}/${versionOf(def)}`}
+            def={def}
+            players={route.players}
+            seed={route.seed}
+            editable={mine}
+          />
         )}
       </main>
     </div>

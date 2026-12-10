@@ -5,3 +5,5 @@ export * from './describe';
 export * from './bots';
 export * from './simulate';
 export * from './insights';
+export * from './schema';
+export * from './edit';

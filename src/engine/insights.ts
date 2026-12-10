@@ -255,11 +255,11 @@ export function findInsights(def: GameDef, report: SimReport): Finding[] {
     const tied = report.tiedGames / games;
     if (tied >= 0.1) {
       out.push({
-        level: 'caution',
+        level: 'note',
         code: 'ties',
         title: '同点1位がよく出ます',
         detail: `${pct(tied)}のゲームで、1位が2人以上になりました。同じカードを同じ順に選んだ人は同じ結果になるので、人数が増えるほど同点は増えます。ボットは人より選び方が似るため、実際より多めに出ている可能性があります。`,
-        hint: '同点のときに比べる数値を足すか、人によって結果が変わる要素を足すと減らせます。',
+        hint: '上位のグループが分かればよいなら、このままで大丈夫です。1位を1人に決めたいときは、同点のときに比べる数値を足すか、人によって結果が変わる要素を足すと減らせます。',
       });
     }
   }

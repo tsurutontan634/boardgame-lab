@@ -2,6 +2,7 @@
 // ここにあるのは定義を読むだけで分かる指摘。実際に何百回も回して分かる指摘
 // （強すぎる選び方、選ばれないカードなど）は、自動プレイの側で扱う。
 
+import { LIMITS } from './schema';
 import type { Action, Amount, GameDef, Issue } from './types';
 
 export function validateDef(def: GameDef): Issue[] {
@@ -15,8 +16,14 @@ export function validateDef(def: GameDef): Issue[] {
     if (!counterIds.has(id)) error(where, `数値「${id}」が定義されていません。`);
   };
 
+  // --- 名前 ---
+  if (def.name.trim() === '') warning('name', 'ゲームの名前が空です。');
+
   // --- 人数 ---
   if (def.players.min < 1) error('players', '最少人数は1人以上にしてください。');
+  if (def.players.min > LIMITS.players || (def.players.max ?? 0) > LIMITS.players) {
+    error('players', `人数は${LIMITS.players}人までにしてください。`);
+  }
   if (def.players.max !== null && def.players.max < def.players.min) {
     error('players', '最多人数が最少人数より小さくなっています。');
   }
@@ -34,9 +41,21 @@ export function validateDef(def: GameDef): Issue[] {
   const totalCards = def.cards.reduce((sum, c) => sum + Math.max(0, c.copies), 0);
   if (totalCards === 0) error('cards', '山札に入るカードが1枚もありません。');
 
+  findDuplicates(def.counters.map((c) => c.name.trim()).filter((n) => n !== '')).forEach((n) =>
+    warning('counters', `「${n}」という名前の数値が2つあります。区別できる名前にしてください。`),
+  );
+
+  for (const c of def.counters) {
+    if (c.name.trim() === '') warning(`counters.${c.id}`, '名前が空の数値があります。');
+    if (c.initial < 0) error(`counters.${c.id}`, `「${c.name}」の最初の数がマイナスです。`);
+    if (c.initial > LIMITS.amount) error(`counters.${c.id}`, `「${c.name}」の最初の数は${LIMITS.amount}までにしてください。`);
+  }
+
   for (const card of def.cards) {
     const where = `cards.${card.id}`;
+    if (card.name.trim() === '') warning(where, '名前が空のカードがあります。');
     if (card.copies < 0) error(where, `「${card.name}」の枚数がマイナスです。`);
+    if (card.copies > LIMITS.copies) error(where, `「${card.name}」の枚数は${LIMITS.copies}枚までにしてください。`);
     if (card.copies === 0) warning(where, `「${card.name}」は0枚なので、山札に入りません。`);
     if (card.cost) {
       checkCounter(where, card.cost.counter);
@@ -80,6 +99,7 @@ export function validateDef(def: GameDef): Issue[] {
     const where = `phases.${i}`;
     if (phase.type === 'reveal') {
       if (phase.count < 1) error(where, 'めくる枚数は1枚以上にしてください。');
+      if (phase.count > LIMITS.reveal) error(where, `一度にめくる枚数は${LIMITS.reveal}枚までにしてください。`);
       if (totalCards > 0 && phase.count > totalCards) {
         warning(where, `一度にめくる枚数（${phase.count}枚）が、山札の総数（${totalCards}枚）より多くなっています。`);
       }
@@ -106,6 +126,7 @@ export function validateDef(def: GameDef): Issue[] {
     error('end', '終了条件がありません。ゲームが終わりません。');
   }
   if (rounds !== undefined && rounds < 1) error('end', '終了するラウンド数は1以上にしてください。');
+  if (rounds !== undefined && rounds > LIMITS.rounds) error('end', `終了するラウンド数は${LIMITS.rounds}までにしてください。`);
   if (counterReaches) {
     checkCounter('end', counterReaches.counter);
     if (rounds === undefined) {

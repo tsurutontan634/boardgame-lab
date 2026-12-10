@@ -1,0 +1,216 @@
+// 外から来たデータ（ブラウザに保存したもの、ファイルから読み込んだもの）を、
+// ゲーム定義として安全に読み直す。
+//
+// 形が合わないものはここで断る。知らない項目は捨て、知っている項目だけを写すので、
+// エンジンや画面は「GameDef の形をしている」ことを前提に動ける。
+// 数値の大小やつじつま（コストがマイナス、など）は validateDef の役目。
+
+import type {
+  Action,
+  Amount,
+  CardDef,
+  CardEffect,
+  CounterDef,
+  GameDef,
+  PaletteColor,
+  PhaseDef,
+  Timing,
+  TokenKind,
+} from './types';
+
+/** エディタの入力と定義チェックで使う上限。 */
+export const LIMITS = {
+  /** 最少・最多人数。 */
+  players: 500,
+  /** 数値（コインや得点など）の種類。 */
+  counters: 8,
+  /** カードの種類。 */
+  cardKinds: 60,
+  /** 1種類あたりの枚数。 */
+  copies: 99,
+  /** コスト、効果の量、最初に持つ数。 */
+  amount: 999,
+  /** 終了するラウンド数。 */
+  rounds: 99,
+  /** 一度にめくる枚数。 */
+  reveal: 12,
+  /** 1ラウンドの手順の数。 */
+  phases: 8,
+  /** カード1枚の効果の数。 */
+  effects: 4,
+  nameLength: 30,
+  summaryLength: 200,
+} as const;
+
+export const PALETTE: PaletteColor[] = ['red', 'blue', 'green', 'yellow', 'purple', 'orange', 'pink', 'gray'];
+export const TOKEN_KINDS: TokenKind[] = ['coin', 'star', 'heart', 'cube', 'gem'];
+export const TIMINGS: Timing[] = ['onAcquire', 'everyRound', 'onceNext', 'gameEnd'];
+
+export type ParseResult = { ok: true; def: GameDef } | { ok: false; error: string };
+
+/** 読めない理由を持って抜けるための例外。parseGameDef の中だけで使う。 */
+class Unreadable extends Error {}
+
+function fail(what: string): never {
+  throw new Unreadable(what);
+}
+
+type Obj = Record<string, unknown>;
+
+function obj(value: unknown, what: string): Obj {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) fail(what);
+  return value as Obj;
+}
+
+function list(value: unknown, what: string, max: number): unknown[] {
+  if (!Array.isArray(value) || value.length > max) fail(what);
+  return value;
+}
+
+function text(value: unknown, what: string, max: number): string {
+  if (typeof value !== 'string' || value.length > max) fail(what);
+  return value;
+}
+
+function int(value: unknown, what: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || Math.abs(value) > 1_000_000) fail(what);
+  return value;
+}
+
+function oneOf<T extends string>(value: unknown, choices: readonly T[], what: string): T {
+  if (typeof value !== 'string' || !choices.includes(value as T)) fail(what);
+  return value as T;
+}
+
+/** id は URL にも使うので、英数字と - _ だけにする。 */
+function id(value: unknown, what: string): string {
+  const s = text(value, what, 64);
+  if (!/^[A-Za-z0-9_-]+$/.test(s)) fail(what);
+  return s;
+}
+
+function amount(value: unknown, what: string): Amount {
+  const a = obj(value, what);
+  switch (a.type) {
+    case 'fixed':
+      return { type: 'fixed', value: int(a.value, what) };
+    case 'perOwnCard': {
+      const out: Amount = { type: 'perOwnCard', value: int(a.value, what) };
+      if (a.tag !== undefined) out.tag = text(a.tag, what, 40);
+      return out;
+    }
+    case 'perCounter':
+      return { type: 'perCounter', counter: id(a.counter, what), per: int(a.per, what), value: int(a.value, what) };
+    default:
+      return fail(what);
+  }
+}
+
+function action(value: unknown, what: string): Action {
+  const a = obj(value, what);
+  if (a.type === 'gain') {
+    return { type: 'gain', counter: id(a.counter, what), amount: amount(a.amount, what) };
+  }
+  if (a.type === 'convert') {
+    return {
+      type: 'convert',
+      from: id(a.from, what),
+      fromAmount: int(a.fromAmount, what),
+      to: id(a.to, what),
+      toAmount: int(a.toAmount, what),
+    };
+  }
+  return fail(what);
+}
+
+function effect(value: unknown, what: string): CardEffect {
+  const e = obj(value, what);
+  return { when: oneOf(e.when, TIMINGS, what), action: action(e.action, what) };
+}
+
+function counter(value: unknown): CounterDef {
+  const what = '数値';
+  const c = obj(value, what);
+  const out: CounterDef = { id: id(c.id, what), name: text(c.name, what, 60), initial: int(c.initial, what) };
+  if (c.token !== undefined) out.token = oneOf(c.token, TOKEN_KINDS, what);
+  return out;
+}
+
+function card(value: unknown): CardDef {
+  const what = 'カード';
+  const c = obj(value, what);
+  const out: CardDef = {
+    id: id(c.id, what),
+    name: text(c.name, what, 60),
+    copies: int(c.copies, what),
+    effects: list(c.effects, what, 20).map((e) => effect(e, 'カードの効果')),
+  };
+  if (c.cost !== undefined) {
+    const cost = obj(c.cost, what);
+    out.cost = { counter: id(cost.counter, what), amount: int(cost.amount, what) };
+  }
+  if (c.tags !== undefined) out.tags = list(c.tags, what, 10).map((t) => text(t, what, 40));
+  if (c.icon !== undefined) out.icon = text(c.icon, what, 16);
+  if (c.color !== undefined) out.color = oneOf(c.color, PALETTE, what);
+  // 画像はデータそのもの（data URL）を入れることがあるので、長さの上限は大きめ
+  if (c.image !== undefined) out.image = text(c.image, 'カードの画像', 400_000);
+  return out;
+}
+
+function phase(value: unknown): PhaseDef {
+  const what = '1ラウンドの流れ';
+  const p = obj(value, what);
+  switch (p.type) {
+    case 'reveal':
+      return { type: 'reveal', count: int(p.count, what) };
+    case 'resolve':
+      return { type: 'resolve' };
+    case 'choose': {
+      if (p.pass === undefined) return { type: 'choose' };
+      const pass = obj(p.pass, what);
+      return { type: 'choose', pass: { counter: id(pass.counter, what), amount: int(pass.amount, what) } };
+    }
+    default:
+      return fail(what);
+  }
+}
+
+/** 形を確かめながら、ゲーム定義として読み直す。読めなければ理由を返す。 */
+export function parseGameDef(value: unknown): ParseResult {
+  try {
+    const d = obj(value, 'データ全体');
+    if (d.schema !== 1) return { ok: false, error: 'このサイトのゲームのデータではないか、対応していない形式です。' };
+
+    const players = obj(d.players, '人数');
+    const deck = obj(d.deck, '山札');
+    const end = obj(d.end, '終了条件');
+    const victory = obj(d.victory, '勝敗');
+
+    const def: GameDef = {
+      schema: 1,
+      id: id(d.id, 'ゲームの番号'),
+      name: text(d.name, 'ゲームの名前', 60),
+      summary: text(d.summary, '説明', 400),
+      players: {
+        min: int(players.min, '人数'),
+        max: players.max === null ? null : int(players.max, '人数'),
+      },
+      counters: list(d.counters, '数値', 20).map(counter),
+      cards: list(d.cards, 'カード', 200).map(card),
+      deck: { whenEmpty: oneOf(deck.whenEmpty, ['reshuffle', 'end'] as const, '山札') },
+      phases: list(d.phases, '1ラウンドの流れ', 20).map(phase),
+      end: {},
+      victory: { counter: id(victory.counter, '勝敗') },
+    };
+    if (end.rounds !== undefined) def.end.rounds = int(end.rounds, '終了条件');
+    if (end.counterReaches !== undefined) {
+      const reach = obj(end.counterReaches, '終了条件');
+      def.end.counterReaches = { counter: id(reach.counter, '終了条件'), value: int(reach.value, '終了条件') };
+    }
+    if (victory.tiebreak !== undefined) def.victory.tiebreak = id(victory.tiebreak, '勝敗');
+    return { ok: true, def };
+  } catch (e) {
+    if (e instanceof Unreadable) return { ok: false, error: `「${e.message}」の部分が読めませんでした。` };
+    throw e;
+  }
+}

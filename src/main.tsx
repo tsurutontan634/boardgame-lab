@@ -4,6 +4,7 @@ import { App } from './ui/App';
 import './ui/styles.css';
 import './ui/table/table.css';
 import './ui/test.css';
+import './ui/editor/editor.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

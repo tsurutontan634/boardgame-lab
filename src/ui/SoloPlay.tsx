@@ -25,6 +25,8 @@ interface Props {
   def: GameDef;
   players: number;
   seed: number;
+  /** 自分のゲームなら、戻り先を編集画面にする。 */
+  editable?: boolean;
 }
 
 /** 「1つ戻す」で戻れる地点。recentFrom は「直前に起きたこと」の先頭位置。 */
@@ -42,7 +44,7 @@ function signed(n: number): string {
   return n >= 0 ? `+${n}` : `${n}`;
 }
 
-export function SoloPlay({ def, players, seed }: Props) {
+export function SoloPlay({ def, players, seed, editable = false }: Props) {
   const start = (): Session => {
     const names = Array.from({ length: players }, (_, i) => `プレイヤー${i + 1}`);
     return { past: [], current: { state: createGame(def, names, seed), recentFrom: 0 } };
@@ -127,8 +129,8 @@ export function SoloPlay({ def, players, seed }: Props) {
   return (
     <div className="play">
       <div className="play-top">
-        <a className="back" href={routeToHash({ screen: 'game', gameId: def.id })}>
-          ← {def.name}
+        <a className="back" href={routeToHash({ screen: editable ? 'edit' : 'game', gameId: def.id })}>
+          ← {editable ? '編集にもどる' : def.name}
         </a>
         <span className="play-meta">
           一人回し ・ {players}人 ・ 山札の並び番号 {seed}

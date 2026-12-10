@@ -121,7 +121,7 @@ function useTestRun(def: GameDef) {
 // 画面
 // ---------------------------------------------------------------------------
 
-export function TestPage({ def }: { def: GameDef }) {
+export function TestPage({ def, editable = false }: { def: GameDef; editable?: boolean }) {
   const hasErrors = useMemo(() => validateDef(def).some((i) => i.level === 'error'), [def]);
   const playerChoices = useMemo(() => {
     const min = Math.max(1, def.players.min);
@@ -143,8 +143,8 @@ export function TestPage({ def }: { def: GameDef }) {
   return (
     <div className="stack-lg lab">
       <section className="stack">
-        <a className="back" href={routeToHash({ screen: 'game', gameId: def.id })}>
-          ← {def.name}
+        <a className="back" href={routeToHash({ screen: editable ? 'edit' : 'game', gameId: def.id })}>
+          ← {editable ? '編集にもどる' : def.name}
         </a>
         <h1>ボットにテストしてもらう</h1>
         <p className="lead">

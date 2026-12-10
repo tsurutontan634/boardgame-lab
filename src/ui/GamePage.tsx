@@ -1,14 +1,47 @@
 import { useMemo, useState } from 'react';
-import { describeRules, validateDef, type GameDef } from '../engine';
+import { validateDef, type GameDef } from '../engine';
+import { createCopy, exportFileName, exportGame } from '../store/library';
+import { RulesView } from './RulesView';
 import { navigate, newSeed, routeToHash } from './route';
 import { GameCard } from './table/GameCard';
+import { currentGames, deleteGame, saveGame } from './useLibrary';
 
 /** 一人回しで選べる人数。全員分を一人で操作するので、多すぎない範囲にしている。 */
 const SOLO_MAX = 8;
 
-export function GamePage({ def }: { def: GameDef }) {
+/** ゲームの定義を、ファイルとして手元に保存する。 */
+function downloadGame(def: GameDef): void {
+  const url = URL.createObjectURL(new Blob([exportGame(def)], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = exportFileName(def);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+interface Props {
+  def: GameDef;
+  /** 自分のゲーム（編集できる）かどうか。サンプルは複製してから改造する。 */
+  mine: boolean;
+}
+
+export function GamePage({ def, mine }: Props) {
   const issues = useMemo(() => validateDef(def), [def]);
-  const rules = useMemo(() => describeRules(def), [def]);
+  const [confirming, setConfirming] = useState(false);
+
+  const duplicate = () => {
+    const copy = createCopy(currentGames(), def);
+    saveGame(copy);
+    navigate({ screen: 'edit', gameId: copy.id });
+  };
+
+  const remove = () => {
+    // 一覧へ移ってから消す（消えたゲームのページが一瞬見えないように）
+    window.addEventListener('hashchange', () => deleteGame(def.id), { once: true });
+    navigate({ screen: 'home' });
+  };
   const errors = issues.filter((i) => i.level === 'error');
   const warnings = issues.filter((i) => i.level === 'warning');
 
@@ -23,8 +56,44 @@ export function GamePage({ def }: { def: GameDef }) {
         <a className="back" href={routeToHash({ screen: 'home' })}>
           ← ゲーム一覧
         </a>
-        <h1>{def.name}</h1>
+        <h1>{def.name.trim() || '名前のないゲーム'}</h1>
         <p className="lead">{def.summary}</p>
+        {mine ? (
+          <div className="game-actions">
+            <a className="button is-primary" href={routeToHash({ screen: 'edit', gameId: def.id })}>
+              編集する
+            </a>
+            <button type="button" className="button" onClick={duplicate}>
+              複製する
+            </button>
+            <button type="button" className="button" onClick={() => downloadGame(def)}>
+              ファイルに書き出す
+            </button>
+            <button type="button" className="button is-danger" onClick={() => setConfirming(true)}>
+              削除する
+            </button>
+          </div>
+        ) : (
+          <div className="game-actions">
+            <button type="button" className="button" onClick={duplicate}>
+              複製して改造する
+            </button>
+            <span className="small muted">サンプルはそのままでは変えられません。複製すると、自分のゲームとして自由に変えられます。</span>
+          </div>
+        )}
+        {confirming && (
+          <div className="notice is-error confirm" role="alertdialog" aria-label="削除の確認">
+            <span>「{def.name}」を削除します。元には戻せません。</span>
+            <span className="confirm-actions">
+              <button type="button" className="button is-small is-danger" onClick={remove}>
+                削除する
+              </button>
+              <button type="button" className="button is-small" autoFocus onClick={() => setConfirming(false)}>
+                やめる
+              </button>
+            </span>
+          </div>
+        )}
       </section>
 
       <div className="start-grid">
@@ -53,7 +122,9 @@ export function GamePage({ def }: { def: GameDef }) {
             </button>
           </form>
           {errors.length > 0 && (
-            <p className="small issue-text is-error">定義にエラーがあるため始められません。下の指摘を直してください。</p>
+            <p className="small issue-text is-error">
+              定義にエラーがあるため始められません。{mine ? '「編集する」から下の指摘を直してください。' : '下の指摘を見てください。'}
+            </p>
           )}
         </section>
 
@@ -96,26 +167,7 @@ export function GamePage({ def }: { def: GameDef }) {
           <h2>ルール</h2>
           <p className="small muted">この文面はゲーム定義から自動で作っています。定義を変えると、文面も動きも一緒に変わります。</p>
         </div>
-        <div className="rules">
-          {rules.map((section) => (
-            <div className="rule-section" key={section.heading}>
-              <h3>{section.heading}</h3>
-              {section.numbered ? (
-                <ol>
-                  {section.lines.map((line, i) => (
-                    <li key={i}>{line}</li>
-                  ))}
-                </ol>
-              ) : (
-                <ul>
-                  {section.lines.map((line, i) => (
-                    <li key={i}>{line}</li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          ))}
-        </div>
+        <RulesView def={def} />
       </section>
 
       <section className="stack">

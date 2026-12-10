@@ -1,0 +1,938 @@
+/* ゲームを作る画面。左に「決めること」を上から順に並べ、右にチェックと試すボタンを置く。
+   カードやコマは遊ぶ画面と同じ見た目（table/table.css）をそのまま使う。 */
+
+/* ---------- 共通の入力 ---------- */
+
+input[type='text'],
+textarea {
+  font: inherit;
+  width: 100%;
+  padding: 0.5625rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+input[type='text'] {
+  height: 2.75rem;
+  padding-block: 0;
+}
+textarea {
+  display: block;
+  line-height: 1.65;
+  resize: vertical;
+}
+input[type='checkbox'],
+input[type='radio'] {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+a.button {
+  display: inline-block;
+  text-decoration: none;
+}
+.button.is-danger {
+  color: var(--bad);
+}
+.button.is-danger:hover:not(:disabled) {
+  border-color: var(--bad);
+}
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.icon-button:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.icon-button:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.notice {
+  max-width: none;
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  font-size: 0.9375rem;
+}
+.notice.is-error {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+.confirm-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+/* ---------- 一覧とゲームのページ ---------- */
+
+button.game-item {
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.game-item.is-new {
+  border-style: dashed;
+  border-width: 2px;
+  background: transparent;
+}
+.game-new-plus {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-bottom: 0.25rem;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.game-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.625rem;
+}
+.game-actions .small {
+  flex: 1 1 16rem;
+}
+
+/* ---------- 骨組み ---------- */
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  min-width: 0;
+}
+.ed-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.ed-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+.ed-kicker {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+}
+.ed-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+}
+.ed-main,
+.ed-side {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  min-width: 0;
+}
+.ed-side {
+  gap: 1rem;
+}
+
+@media (min-width: 62rem) {
+  .ed-cols {
+    grid-template-columns: minmax(0, 1fr) 19.5rem;
+    align-items: start;
+  }
+  .ed-side {
+    position: sticky;
+    top: 1rem;
+    max-height: calc(100vh - 2rem);
+    overflow-y: auto;
+  }
+  .ed-dock {
+    display: none !important;
+  }
+}
+
+.ed-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1.125rem;
+  padding: 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  /* チェックから飛んできたとき、見出しが画面の端に貼り付かないように */
+  scroll-margin-top: 1rem;
+}
+.ed-section-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+}
+.ed-step {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.ed-add {
+  align-self: flex-start;
+}
+
+/* ---------- 項目 ---------- */
+
+.ed-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.ed-label {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.ed-hint {
+  max-width: none;
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.ed-error {
+  max-width: none;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  background: var(--bad-soft);
+  color: var(--bad);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+.ed-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 1.125rem 1rem;
+}
+
+/* 文のように読める、入力の並び */
+.sentence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.sentence.is-indented {
+  padding-left: 1.625rem;
+}
+.sentence select {
+  height: 2.75rem;
+  padding-block: 0;
+  max-width: 100%;
+}
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.ed-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.ed-option {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.inline-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+/* 数を − ＋ で変える */
+.stepper {
+  display: inline-flex;
+  align-items: stretch;
+  align-self: flex-start;
+  flex: none;
+  height: 2.75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.stepper button {
+  width: 2.25rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.stepper button:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+.stepper button:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+.stepper input[type='text'] {
+  width: 3.25rem;
+  height: auto;
+  padding: 0 0.125rem;
+  border: 0;
+  border-inline: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.stepper :focus-visible {
+  outline-offset: -2px;
+}
+
+/* 色とトークンの形を選ぶ */
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.swatch {
+  position: relative;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--pc);
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.18);
+  cursor: pointer;
+}
+.swatch input,
+.token-choice input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.swatch.is-on {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+.swatch:has(input:focus-visible),
+.token-choice:has(input:focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.token-picker {
+  display: flex;
+  gap: 0.25rem;
+}
+.token-choice {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.375rem;
+  height: 2.375rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  opacity: 0.45;
+  cursor: pointer;
+}
+.token-choice:hover {
+  opacity: 0.8;
+}
+.token-choice.is-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  opacity: 1;
+}
+
+/* ---------- 数値 ---------- */
+
+.counter-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+.counter-row {
+  display: grid;
+  grid-template-columns: auto minmax(8rem, 1fr) auto auto;
+  align-items: end;
+  gap: 0.625rem 1rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.counter-name,
+.counter-initial {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+/* ---------- カード ---------- */
+
+.card-tile {
+  position: relative;
+  display: flex;
+}
+.card-tile-hit {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+}
+.card-tile-hit:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.card-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 13rem;
+  border: 2px dashed var(--line);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.card-add:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.card-add-plus {
+  font-size: 1.75rem;
+  line-height: 1;
+}
+
+/* ---------- 1ラウンドの流れ（ブロック） ---------- */
+
+.ph-reveal {
+  --ph: var(--pc-blue);
+}
+.ph-resolve {
+  --ph: var(--pc-green);
+}
+.ph-choose {
+  --ph: var(--pc-orange);
+}
+.phase-blocks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+.phase-block {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: start;
+  padding: 0.75rem 0.5rem 0.75rem 0.875rem;
+  border: 1px solid var(--line);
+  border-left: 6px solid var(--ph);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ph) 6%, var(--surface));
+}
+.phase-no {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--ph);
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.phase-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.phase-name {
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+.phase-text {
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.phase-tools {
+  display: flex;
+}
+.phase-add {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.phase-add-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.5rem;
+}
+.phase-add-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px dashed var(--line);
+  border-left: 6px solid var(--ph);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.phase-add-item:hover {
+  border-color: var(--ph);
+  border-style: solid;
+  border-left-width: 6px;
+}
+.phase-add-name {
+  font-weight: 700;
+  font-size: 0.9375rem;
+}
+.phase-add-help {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* ---------- できあがったルール ---------- */
+
+.ed-rules {
+  display: flex;
+  flex-direction: column;
+}
+.ed-rules summary {
+  padding: 0.5rem 0;
+  font-weight: 700;
+  color: var(--accent);
+  cursor: pointer;
+}
+.ed-rules > p {
+  margin: 0.25rem 0 0.75rem;
+}
+
+/* ---------- チェックと試すボタン ---------- */
+
+.ed-issues {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.ed-issue {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  width: 100%;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--warn-soft);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  text-align: left;
+  cursor: pointer;
+}
+.ed-issue.is-error {
+  background: var(--bad-soft);
+}
+.ed-issue:hover {
+  border-color: currentColor;
+}
+.ed-issue .issue-level {
+  font-size: 0.75rem;
+}
+.ed-issue.is-error .issue-level {
+  color: var(--bad);
+}
+.ed-try {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.ed-save {
+  max-width: none;
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.ed-save.is-error {
+  padding: 0.625rem 0.75rem;
+  border-radius: 8px;
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+
+/* 幅がせまい画面では、画面の下にチェックの数と試すボタンを出しておく */
+.ed-dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0 -1.25rem -4rem;
+  padding: 0.625rem 1.25rem calc(0.625rem + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.ed-dock-status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.125rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.dock-chip {
+  padding: 0.0625rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.dock-chip.is-ok {
+  background: var(--good-soft);
+  color: var(--good);
+}
+.dock-chip.is-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.dock-chip.is-error {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+.dock-link {
+  font-size: 0.75rem;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- カードを編集する窓 ---------- */
+
+.card-dialog {
+  width: min(58rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+.card-dialog::backdrop {
+  background: rgba(12, 16, 24, 0.6);
+}
+.card-dialog-inner {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 1.5rem);
+}
+.card-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.875rem 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+.card-dialog-body {
+  display: grid;
+  grid-template-columns: 12.5rem minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+  padding: 1.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.card-dialog-preview {
+  position: sticky;
+  top: 0;
+  padding: 1rem 0.75rem 1.25rem;
+  border-radius: 12px;
+  background: var(--felt);
+}
+.card-dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
+.card-dialog-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(2.375rem, 1fr));
+  gap: 0.125rem;
+  max-height: 7.75rem;
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow-y: auto;
+}
+.emoji {
+  display: grid;
+  place-items: center;
+  height: 2.375rem;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.emoji:hover {
+  background: var(--accent-soft);
+}
+.emoji.is-on {
+  background: var(--accent-soft);
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.emoji-input[type='text'] {
+  width: 4.5rem;
+  text-align: center;
+}
+
+/* 効果：「いつ」「何を」「どれだけ」の枠を埋めるブロック */
+.ew-onAcquire {
+  --tc: #cf6a1f;
+}
+.ew-everyRound {
+  --tc: #2f8a45;
+}
+.ew-onceNext {
+  --tc: #2a72c0;
+}
+.ew-gameEnd {
+  --tc: #7350b3;
+}
+.effect-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+.effect-list:empty {
+  display: none;
+}
+.effect-block {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-left: 6px solid var(--tc);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tc) 6%, var(--surface));
+}
+.effect-remove {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.375rem;
+}
+.effect-head {
+  padding-right: 2.25rem;
+}
+/* 枠の名前と、その中身。折り返すときも離れないようにまとめる */
+.slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 100%;
+  min-width: 0;
+}
+.slot select {
+  min-width: 0;
+}
+.slot-name {
+  padding: 0.0625rem 0.5rem;
+  border-radius: 999px;
+  background: var(--tc, var(--muted));
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.effect-text {
+  max-width: none;
+  margin: 0;
+  padding-top: 0.5rem;
+  border-top: 1px dashed var(--line);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.effect-text::before {
+  content: 'カードの文面 → ';
+}
+
+@media (max-width: 44rem) {
+  .ed-section {
+    padding: 1rem;
+  }
+  /* せまい画面でもカードを2列で見渡せるようにする */
+  .ed-section .card-grid {
+    grid-template-columns: repeat(auto-fill, minmax(8.75rem, 1fr));
+    gap: 1rem 0.625rem;
+  }
+  .card-add {
+    min-height: 10rem;
+  }
+  .counter-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .counter-row .token-picker {
+    grid-column: 1 / -1;
+  }
+  .counter-row .counter-name {
+    grid-column: 1 / -1;
+  }
+  .phase-block {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .phase-tools {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+    margin-top: -0.25rem;
+  }
+  .card-dialog-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    padding: 1rem;
+  }
+  .card-dialog-preview {
+    position: static;
+    display: flex;
+    justify-content: center;
+    padding: 0.75rem;
+  }
+  .card-dialog-preview .gcard {
+    width: 11rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card-tile .gcard {
+    transition: transform 120ms ease;
+  }
+  .card-tile:hover .gcard {
+    transform: translateY(-3px);
+  }
+}
