@@ -1,0 +1,177 @@
+// ゲーム定義（GameDef）と進行中の状態（GameState）の型。
+//
+// GameDef は「部品の組み合わせ」を表す純粋なデータで、JSON として保存できる。
+// 一人回し・オンライン対戦・ボット自動プレイ・ルール矛盾チェックは、
+// すべてこの同じ定義を読んで動く。
+
+// ---------------------------------------------------------------------------
+// ゲーム定義
+// ---------------------------------------------------------------------------
+
+export interface GameDef {
+  /** 定義形式のバージョン。形式を変えたときに古い定義を変換するために使う。 */
+  schema: 1;
+  id: string;
+  name: string;
+  summary: string;
+  players: {
+    min: number;
+    /** null は上限なし。 */
+    max: number | null;
+  };
+  /** 各プレイヤーが持つ数値（コイン、得点など）。 */
+  counters: CounterDef[];
+  /** 共通の山札に入るカード。 */
+  cards: CardDef[];
+  deck: {
+    /** 山札が足りなくなったとき：捨て札を切り直す / ゲームを終了する。 */
+    whenEmpty: 'reshuffle' | 'end';
+  };
+  /** 1ラウンドの中で、上から順に行うフェーズ。順番を入れ替えると別のゲームになる。 */
+  phases: PhaseDef[];
+  end: EndDef;
+  victory: VictoryDef;
+}
+
+export interface CounterDef {
+  id: string;
+  name: string;
+  initial: number;
+}
+
+export interface CardDef {
+  id: string;
+  name: string;
+  /** 山札に入る枚数。 */
+  copies: number;
+  /** 選ぶときに払うコスト。省略すると無料。 */
+  cost?: { counter: string; amount: number };
+  tags?: string[];
+  effects: CardEffect[];
+}
+
+/** 効果の「いつ」。 */
+export type Timing =
+  /** 選んだとき（その場で一度）。 */
+  | 'onAcquire'
+  /** 効果処理フェーズのたび。 */
+  | 'everyRound'
+  /** 選んだあと、最初の効果処理フェーズで一度だけ。 */
+  | 'onceNext'
+  /** ゲーム終了時。 */
+  | 'gameEnd';
+
+export interface CardEffect {
+  when: Timing;
+  action: Action;
+}
+
+/** 効果の「何を」。 */
+export type Action =
+  /** カウンターを増やす（負の値なら減らす）。 */
+  | { type: 'gain'; counter: string; amount: Amount }
+  /** from を払って to を得る。払えないときは何も起きない。 */
+  | { type: 'convert'; from: string; fromAmount: number; to: string; toAmount: number };
+
+/** 効果の「どれだけ」。 */
+export type Amount =
+  | { type: 'fixed'; value: number }
+  /** 自分の場のカード1枚につき value。tag を指定すると、そのタグのカードだけ数える。 */
+  | { type: 'perOwnCard'; tag?: string; value: number }
+  /** 自分の counter が per たまるごとに value。 */
+  | { type: 'perCounter'; counter: string; per: number; value: number };
+
+export type PhaseDef =
+  /** 場のカードを捨て札にして、共通の山札から count 枚めくる。 */
+  | { type: 'reveal'; count: number }
+  /** 各自の場のカードの「毎ラウンド」「次に一度だけ」の効果を処理する。 */
+  | { type: 'resolve' }
+  /**
+   * 全員が同時に、場から1枚選ぶかパスする。
+   * 同じカードを複数人が選んでもよい（各自がそのカードを自分の場に置く）。
+   */
+  | { type: 'choose'; pass?: { counter: string; amount: number } };
+
+export interface EndDef {
+  /** このラウンド数を終えたら終了。 */
+  rounds?: number;
+  /** ラウンドの終わりに、誰かの counter が value 以上なら終了。 */
+  counterReaches?: { counter: string; value: number };
+}
+
+export interface VictoryDef {
+  /** この数値が最も大きい人の勝ち。 */
+  counter: string;
+  /** 同点のときに比べる数値。 */
+  tiebreak?: string;
+}
+
+// ---------------------------------------------------------------------------
+// 進行中の状態
+// ---------------------------------------------------------------------------
+
+export interface CardInstance {
+  uid: number;
+  cardId: string;
+  acquiredRound: number;
+  /** 「次に一度だけ」の効果を処理済みか。 */
+  onceDone: boolean;
+}
+
+export type Choice = { type: 'take'; fieldIndex: number } | { type: 'pass' };
+
+export interface PlayerState {
+  id: string;
+  name: string;
+  counters: Record<string, number>;
+  /** 自分の場（選んだカード）。 */
+  tableau: CardInstance[];
+  /** このラウンドの選択。全員そろうまで他の人には見せない。 */
+  choice: Choice | null;
+}
+
+export interface LogEntry {
+  round: number;
+  /** プレイヤーに関する記録なら、その番号（0始まり）。 */
+  player?: number;
+  text: string;
+}
+
+export interface RankingEntry {
+  player: number;
+  rank: number;
+  score: number;
+  tiebreak: number | null;
+}
+
+export interface GameState {
+  defId: string;
+  seed: number;
+  /** 乱数の内部状態。同じ seed なら同じ展開になる。 */
+  rng: number;
+  /** 1始まり。 */
+  round: number;
+  phaseIndex: number;
+  /** 'choices' のあいだは全員の選択を待っている。 */
+  awaiting: 'choices' | null;
+  deck: string[];
+  field: string[];
+  discard: string[];
+  players: PlayerState[];
+  status: 'playing' | 'ended';
+  endReason: string | null;
+  ranking: RankingEntry[] | null;
+  log: LogEntry[];
+  nextUid: number;
+}
+
+// ---------------------------------------------------------------------------
+// 定義チェックの結果
+// ---------------------------------------------------------------------------
+
+export interface Issue {
+  level: 'error' | 'warning';
+  /** 定義のどこに関する指摘か（例: cards.field）。 */
+  where: string;
+  message: string;
+}

@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "boardgame-lab",
+  "compatibility_date": "2026-11-01",
+  // いまは画面（静的ファイル）だけを配信する。
+  // オンライン対戦を作る段階で、ここにWorker本体とDurable Objectsを足す。
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}
