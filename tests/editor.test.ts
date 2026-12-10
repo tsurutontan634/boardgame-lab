@@ -6,6 +6,7 @@ import {
   freshId,
   newCard,
   newCounter,
+  describeRules,
   parseGameDef,
   simulate,
   starterGame,
@@ -101,6 +102,28 @@ describe('読み込みチェック（parseGameDef）', () => {
   it('途中まで入力した状態（名前が空など）は読める', () => {
     const def = { ...starterGame('g-a', ''), summary: '' };
     expect(parseGameDef(JSON.parse(JSON.stringify(def)))).toEqual({ ok: true, def });
+  });
+});
+
+describe('見える範囲（ゲームの設計に持たせる最初の設定）', () => {
+  it('決めた値を読み直せる。決めていなければ項目ごとない', () => {
+    const withVisibility = { ...JSON.parse(JSON.stringify(sampleVillage)), visibility: 'scores' };
+    const parsed = parseGameDef(withVisibility);
+    expect(parsed.ok && parsed.def.visibility).toBe('scores');
+    const plain = parseGameDef(JSON.parse(JSON.stringify(sampleVillage)));
+    expect(plain.ok && 'visibility' in plain.def).toBe(false);
+  });
+
+  it('知らない値は読まない', () => {
+    expect(parseGameDef({ ...JSON.parse(JSON.stringify(sampleVillage)), visibility: 'secret' }).ok).toBe(false);
+  });
+
+  it('見せない設計のときだけ、ルール文に一言そえる', () => {
+    const lines = (def: GameDef) => describeRules(def).flatMap((s) => s.lines).join('\n');
+    expect(lines(sampleVillage)).not.toContain('見ない');
+    expect(lines({ ...sampleVillage, visibility: 'all' })).not.toContain('見ない');
+    expect(lines({ ...sampleVillage, visibility: 'scores' })).toContain('取ったカードは見ない');
+    expect(lines({ ...sampleVillage, visibility: 'hidden' })).toContain('終わったときにまとめて発表する');
   });
 });
 

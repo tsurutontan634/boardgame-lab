@@ -2,7 +2,7 @@
 // 文面は必ず定義から作るので、「書いてあるルール」と「実際の動き」が食い違わない。
 
 import { DEFAULT_STACK, usesEffectPile } from './engine';
-import type { Action, CardDef, CardEffect, GameDef, PhaseDef, StackRule, Timing } from './types';
+import type { Action, CardDef, CardEffect, GameDef, PhaseDef, StackRule, Timing, Visibility } from './types';
 
 const TIMING_LABEL: Record<Timing, string> = {
   onAcquire: '選んだとき',
@@ -18,6 +18,18 @@ export const PHASE_LABEL: Record<PhaseDef['type'], string> = {
   resolve: '効果を処理する',
   choose: '全員が同時に選ぶ',
   clear: '場を片づける',
+};
+
+export const VISIBILITY_LABEL: Record<Visibility, string> = {
+  all: 'ぜんぶ見える',
+  scores: '得点だけ見える',
+  hidden: '最後まで見えない',
+};
+
+export const VISIBILITY_HINT: Record<Visibility, string> = {
+  all: 'ほかの人の得点・持ち物・取ったカードを、いつでも見られます。人数が多いときは、上位の人と自分の順位を表示します。',
+  scores: '順位表（得点）は見えますが、ほかの人が取ったカードは見えません。',
+  hidden: 'ゲーム中は自分の分だけが見えます。終わったときに、結果をまとめて発表します。',
 };
 
 export const STACK_LABEL: Record<StackRule, string> = {
@@ -117,6 +129,18 @@ export function describePhase(def: GameDef, phase: PhaseDef): string {
   }
 }
 
+/** ほかの人の様子を見せない設計のときだけ、ルール文に一言そえる。 */
+function visibilityLines(def: GameDef): string[] {
+  switch (def.visibility) {
+    case 'scores':
+      return ['ゲーム中、ほかの人の得点は見てよいが、取ったカードは見ない（部屋を作るときに変えられる）。'];
+    case 'hidden':
+      return ['ゲーム中、ほかの人の得点も取ったカードも見ない。終わったときにまとめて発表する（部屋を作るときに変えられる）。'];
+    default:
+      return [];
+  }
+}
+
 export interface RuleSection {
   heading: string;
   /** numbered が true のときは番号つきの手順として表示する。 */
@@ -196,8 +220,8 @@ export function describeRules(def: GameDef): RuleSection[] {
       heading: '補足',
       numbered: false,
       lines: def.phases.some((p) => p.type === 'choose')
-        ? ['数値は0より小さくならない。', '場にカードが1枚もないときは、全員がパスしたものとして先へ進む。']
-        : ['数値は0より小さくならない。'],
+        ? ['数値は0より小さくならない。', '場にカードが1枚もないときは、全員がパスしたものとして先へ進む。', ...visibilityLines(def)]
+        : ['数値は0より小さくならない。', ...visibilityLines(def)],
     },
   ];
 }

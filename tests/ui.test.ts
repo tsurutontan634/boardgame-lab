@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { starterGame } from '../src/engine';
 import { sampleVillage } from '../src/games/sample-village';
 import { EditorPage } from '../src/ui/editor/EditorPage';
+import { SettingsFields } from '../src/ui/online/settings';
 import { GameCard, MiniCard } from '../src/ui/table/GameCard';
 
 describe('カードの絵', () => {
@@ -46,5 +47,25 @@ describe('エディタの画面', () => {
     expect(html).toContain('終了条件がありません');
     expect(html).toContain('エラーを直すと試せます');
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>一人回しで試す/);
+  });
+});
+
+describe('見える範囲の設定の画面', () => {
+  it('エディタの「ゲームの基本」で選べる', () => {
+    const html = renderToStaticMarkup(createElement(EditorPage, { def: { ...starterGame('g-test02', 'テスト'), visibility: 'scores' } }));
+    expect(html).toContain('ほかの人の様子をどこまで見せるか');
+    expect(html).toMatch(/name="game-visibility" checked=""\/><span><b>得点だけ見える/);
+  });
+
+  it('部屋の設定では、ゲームの設計で決めた選択肢に目印が付く', () => {
+    const html = renderToStaticMarkup(
+      createElement(SettingsFields, {
+        value: { timeLimit: 0, visibility: 'all', lateJoin: true },
+        onChange: () => {},
+        gameDefault: 'hidden',
+      }),
+    );
+    expect(html).toMatch(/最後まで見えない<span class="room-option-tag">このゲームの設定<\/span>/);
+    expect(html.match(/room-option-tag/g)).toHaveLength(1);
   });
 });

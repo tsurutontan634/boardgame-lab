@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { GameDef } from '../../engine';
-import { ROOM_LIMITS, cleanName, isRoomCode, type RoomSettings } from '../../online/protocol';
+import { ROOM_LIMITS, cleanName, isRoomCode, settingsFor, type RoomSettings } from '../../online/protocol';
 import { navigate, routeToHash } from '../route';
 import { memberKey, rememberName, savedName } from './identity';
 import { SettingsFields, rememberSettings, savedSettings } from './settings';
@@ -9,7 +9,8 @@ import { SettingsFields, rememberSettings, savedSettings } from './settings';
 export function CreateRoomPage({ def }: { def: GameDef }) {
   const [name, setName] = useState(savedName);
   const [plays, setPlays] = useState(true);
-  const [settings, setSettings] = useState<RoomSettings>(savedSettings);
+  // 時間と途中参加は前回の部屋の設定を引き継ぎ、見える範囲はこのゲームの設計で決めた値から始める
+  const [settings, setSettings] = useState<RoomSettings>(() => settingsFor(def, savedSettings()));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -98,7 +99,7 @@ export function CreateRoomPage({ def }: { def: GameDef }) {
             <h2>部屋の決めごと</h2>
             <p className="small muted">部屋を作ったあとでも、ゲームを始める前なら変えられます。</p>
           </div>
-          <SettingsFields value={settings} onChange={setSettings} />
+          <SettingsFields value={settings} onChange={setSettings} gameDefault={def.visibility ?? 'all'} />
         </section>
 
         {error && (

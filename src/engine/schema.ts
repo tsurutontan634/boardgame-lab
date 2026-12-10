@@ -17,6 +17,7 @@ import type {
   StackRule,
   Timing,
   TokenKind,
+  Visibility,
   WhenEmpty,
 } from './types';
 
@@ -51,6 +52,7 @@ export const TOKEN_KINDS: TokenKind[] = ['coin', 'star', 'heart', 'cube', 'gem']
 export const TIMINGS: Timing[] = ['onAcquire', 'everyRound', 'onceNext', 'onReveal', 'gameEnd'];
 export const STACK_RULES: StackRule[] = ['single', 'match', 'multiply'];
 export const WHEN_EMPTY: WhenEmpty[] = ['reshuffle', 'end', 'continue'];
+export const VISIBILITIES: Visibility[] = ['all', 'scores', 'hidden'];
 
 export type ParseResult = { ok: true; def: GameDef } | { ok: false; error: string };
 
@@ -227,6 +229,7 @@ export function parseGameDef(value: unknown): ParseResult {
       def.end.counterReaches = { counter: id(reach.counter, '終了条件'), value: int(reach.value, '終了条件') };
     }
     if (victory.tiebreak !== undefined) def.victory.tiebreak = id(victory.tiebreak, '勝敗');
+    if (d.visibility !== undefined) def.visibility = oneOf(d.visibility, VISIBILITIES, '見える範囲');
     return { ok: true, def };
   } catch (e) {
     if (e instanceof Unreadable) return { ok: false, error: `「${e.message}」の部分が読めませんでした。` };

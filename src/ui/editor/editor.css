@@ -505,13 +505,14 @@ button.game-item {
   gap: 6px;
   margin-top: 4px;
 }
-.stack-rule .check {
+/* 説明つきの選択肢：丸印を1行目にそろえる */
+.check.is-top {
   align-items: flex-start;
 }
-.stack-rule .check input {
+.check.is-top input {
   margin-top: 4px;
 }
-.stack-rule-help {
+.option-help {
   display: block;
   color: var(--muted);
   font-size: 13px;

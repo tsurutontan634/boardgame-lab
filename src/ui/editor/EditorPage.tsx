@@ -5,6 +5,9 @@ import {
   PHASE_LABEL,
   STACK_LABEL,
   STACK_RULES,
+  VISIBILITIES,
+  VISIBILITY_HINT,
+  VISIBILITY_LABEL,
   counterUses,
   describePhase,
   describeStack,
@@ -362,6 +365,27 @@ function BasicSection({ def, update }: SectionProps) {
           </label>
         </div>
       </Field>
+      <Field
+        label="みんなで遊ぶとき、ほかの人の様子をどこまで見せるか"
+        hint="部屋を作るときに、ここで選んだものが最初から選ばれています。部屋ごとに変えることもできます。一人回しとボットのテストには関係しません。"
+      >
+        <div className="ed-options" role="radiogroup" aria-label="ほかの人の様子をどこまで見せるか">
+          {VISIBILITIES.map((v) => (
+            <label className="check is-top" key={v}>
+              <input
+                type="radio"
+                name="game-visibility"
+                checked={(def.visibility ?? 'all') === v}
+                onChange={() => update({ ...def, visibility: v })}
+              />
+              <span>
+                <b>{VISIBILITY_LABEL[v]}</b>
+                <span className="option-help">{VISIBILITY_HINT[v]}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </Field>
     </section>
   );
 }
@@ -575,7 +599,7 @@ function FlowSection({ def, update }: SectionProps) {
                   <div className="stack-rule" role="radiogroup" aria-label="同じカードを何度も選んだ人の効果">
                     <span className="ed-label">同じカードを何度も選んだ人は</span>
                     {STACK_RULES.map((rule) => (
-                      <label className="check" key={rule}>
+                      <label className="check is-top" key={rule}>
                         <input
                           type="radio"
                           name={`stack-${i}`}
@@ -584,7 +608,7 @@ function FlowSection({ def, update }: SectionProps) {
                         />
                         <span>
                           <b>{STACK_LABEL[rule]}</b>
-                          <span className="stack-rule-help">{describeStack(rule)}</span>
+                          <span className="option-help">{describeStack(rule)}</span>
                         </span>
                       </label>
                     ))}

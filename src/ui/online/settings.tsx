@@ -1,23 +1,14 @@
 // 部屋の設定（締め切り方、見える範囲、途中参加）を選ぶ部品と、その説明文。
 
+import { VISIBILITY_HINT, VISIBILITY_LABEL } from '../../engine';
 import { DEFAULT_SETTINGS, TIME_LIMITS, VISIBILITIES, parseSettings, type RoomSettings, type Visibility } from '../../online/protocol';
+
+export { VISIBILITY_LABEL };
 
 export function timeLabel(seconds: number): string {
   if (seconds === 0) return '時間制限なし';
   return seconds < 120 ? `${seconds}秒` : `${seconds / 60}分`;
 }
-
-export const VISIBILITY_LABEL: Record<Visibility, string> = {
-  all: 'ぜんぶ見える',
-  scores: '得点だけ見える',
-  hidden: '最後まで見えない',
-};
-
-const VISIBILITY_HINT: Record<Visibility, string> = {
-  all: 'ほかの人の得点・持ち物・取ったカードを、いつでも見られます。人数が多いときは、上位の人と自分の順位を表示します。',
-  scores: '順位表（得点）は見えますが、ほかの人が取ったカードは見えません。',
-  hidden: 'ゲーム中は自分の分だけが見えます。終わったときに、結果をまとめて発表します。',
-};
 
 const SLOT = 'boardgame-lab:room-settings:v1';
 
@@ -42,9 +33,11 @@ interface FieldsProps {
   value: RoomSettings;
   onChange: (next: RoomSettings) => void;
   disabled?: boolean;
+  /** このゲームの設計で決めてある見える範囲。選択肢に目印を付ける。 */
+  gameDefault?: Visibility;
 }
 
-export function SettingsFields({ value, onChange, disabled }: FieldsProps) {
+export function SettingsFields({ value, onChange, disabled, gameDefault }: FieldsProps) {
   return (
     <div className="room-settings">
       <div className="ed-field">
@@ -79,7 +72,10 @@ export function SettingsFields({ value, onChange, disabled }: FieldsProps) {
               onChange={() => onChange({ ...value, visibility: v })}
             />
             <span>
-              <b>{VISIBILITY_LABEL[v]}</b>
+              <b>
+                {VISIBILITY_LABEL[v]}
+                {gameDefault === v && <span className="room-option-tag">このゲームの設定</span>}
+              </b>
               <span className="ed-hint">{VISIBILITY_HINT[v]}</span>
             </span>
           </label>

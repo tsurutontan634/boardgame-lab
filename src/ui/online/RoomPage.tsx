@@ -358,7 +358,11 @@ function Lobby({ def, shared, you, send }: { def: GameDef; shared: Shared; you: 
           <section className="panel stack">
             <h2>部屋の決めごと</h2>
             {you.host ? (
-              <SettingsFields value={shared.settings} onChange={(settings: RoomSettings) => send({ t: 'settings', settings })} />
+              <SettingsFields
+                value={shared.settings}
+                onChange={(settings: RoomSettings) => send({ t: 'settings', settings })}
+                gameDefault={def.visibility ?? 'all'}
+              />
             ) : (
               <SettingsSummary settings={shared.settings} />
             )}

@@ -5,7 +5,12 @@
 //
 // 外から届いたものは、ここの parse 系の関数で形を確かめてから使う。
 
-import type { Choice, GameDef } from '../engine';
+import type { Choice, GameDef, Visibility } from '../engine';
+import { VISIBILITIES } from '../engine/schema';
+
+/** ゲーム中に、ほかの人の様子をどこまで見せるか。ゲームの設計が最初の値を持ち、部屋ごとに変えられる。 */
+export { VISIBILITIES };
+export type { Visibility };
 
 export const ROOM_LIMITS = {
   /** 部屋に入れる人数（見るだけの人も含む）。 */
@@ -33,10 +38,6 @@ export const ROOM_CODE_LENGTH = 5;
 /** 選べる制限時間（秒）。0 は制限なし。 */
 export const TIME_LIMITS = [0, 30, 60, 90, 120, 180] as const;
 
-/** ゲーム中に、ほかの人の様子をどこまで見せるか。 */
-export type Visibility = 'all' | 'scores' | 'hidden';
-export const VISIBILITIES: Visibility[] = ['all', 'scores', 'hidden'];
-
 export interface RoomSettings {
   /** 1回の選択の制限時間（秒）。0 は制限なしで、進行役が締め切る。 */
   timeLimit: number;
@@ -46,6 +47,11 @@ export interface RoomSettings {
 }
 
 export const DEFAULT_SETTINGS: RoomSettings = { timeLimit: 0, visibility: 'all', lateJoin: true };
+
+/** そのゲームで部屋を作るときの最初の設定。見える範囲は、ゲームの設計で決めた値にする。 */
+export function settingsFor(def: Pick<GameDef, 'visibility'>, base: RoomSettings = DEFAULT_SETTINGS): RoomSettings {
+  return { ...base, visibility: def.visibility ?? 'all' };
+}
 
 export type RoomPhase = 'lobby' | 'playing' | 'ended';
 

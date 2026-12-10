@@ -34,9 +34,18 @@ export interface GameDef {
   phases: PhaseDef[];
   end: EndDef;
   victory: VictoryDef;
+  /**
+   * みんなで遊ぶとき、ほかの人の様子をどこまで見せるか（このゲームの最初の設定）。
+   * 部屋を作るときにこの値が選ばれた状態になり、部屋ごとに変えることもできる。省略すると「ぜんぶ見える」。
+   * ルールの処理には影響しない。
+   */
+  visibility?: Visibility;
 }
 
 export type WhenEmpty = 'reshuffle' | 'end' | 'continue';
+
+/** all: ぜんぶ見える / scores: 得点だけ見える / hidden: 最後まで見えない。 */
+export type Visibility = 'all' | 'scores' | 'hidden';
 
 /**
  * 同じカードを何度も選んでいた人に、効果の山から出たカードの効果が何回出るか。

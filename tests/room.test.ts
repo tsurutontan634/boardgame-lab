@@ -9,6 +9,7 @@ import {
   normalizeCode,
   parseClientMessage,
   parseSettings,
+  settingsFor,
   type RoomSettings,
 } from '../src/online/protocol';
 import {
@@ -495,5 +496,26 @@ describe('大人数', () => {
     const t = crowd(ROOM_LIMITS.members);
     const over = join(t.room, t.ctx, 'key-over', 'あふれ', false);
     expect(over.ok).toBe(false);
+  });
+});
+
+describe('見える範囲の最初の設定', () => {
+  it('ゲームの設計で決めた値から始まる。決めていなければ「ぜんぶ見える」', () => {
+    expect(settingsFor(makeDef()).visibility).toBe('all');
+    expect(settingsFor(makeDef({ visibility: 'hidden' })).visibility).toBe('hidden');
+  });
+
+  it('時間と途中参加は、渡した設定（前回の部屋の設定）を引き継ぐ', () => {
+    const last: RoomSettings = { timeLimit: 60, visibility: 'hidden', lateJoin: false };
+    expect(settingsFor(makeDef({ visibility: 'scores' }), last)).toEqual({ timeLimit: 60, visibility: 'scores', lateJoin: false });
+    // 設計で決めていないゲームでは、前回の部屋の「見える範囲」は引き継がない
+    expect(settingsFor(makeDef(), last).visibility).toBe('all');
+  });
+
+  it('部屋では、設計と違う設定に変えて遊べる', () => {
+    const t = new Table(makeDef({ visibility: 'hidden' }), settingsFor(makeDef({ visibility: 'hidden' })));
+    expect(t.room.settings.visibility).toBe('hidden');
+    expect(updateSettings(t.room, t.ctx, 'm1', { ...t.room.settings, visibility: 'all' }).ok).toBe(true);
+    expect(t.room.settings.visibility).toBe('all');
   });
 });
