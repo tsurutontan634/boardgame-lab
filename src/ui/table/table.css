@@ -1179,6 +1179,14 @@
     min-width: 0;
     padding-right: 10px;
   }
+  /* 数値と増減の表示が1行に入りきらないときは、折り返す（札からはみ出さないように） */
+  .seat-body {
+    min-width: 0;
+  }
+  .seat-counters {
+    flex-wrap: wrap;
+    gap: 0 8px;
+  }
   .field-slot {
     animation-name: deal-narrow;
   }
