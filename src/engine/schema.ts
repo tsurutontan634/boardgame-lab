@@ -11,6 +11,7 @@ import type {
   CardDef,
   CardEffect,
   CounterDef,
+  EndGoal,
   GameDef,
   PaletteColor,
   PhaseDef,
@@ -35,6 +36,8 @@ export const LIMITS = {
   amount: 999,
   /** 終了するラウンド数。 */
   rounds: 99,
+  /** 「誰かの数値が目標に届いたら終わる」の数。 */
+  goals: 5,
   /** 一度にめくる枚数（1ラウンド目）と、1ラウンドごとに増やす枚数。 */
   reveal: 12,
   /** めくる枚数が増えていくときの上限。エンジンの REVEAL_CAP と同じ。 */
@@ -178,6 +181,7 @@ function phase(value: unknown): PhaseDef {
       const out: PhaseDef = { type: 'reveal', count: int(p.count, what) };
       if (p.grow !== undefined) out.grow = int(p.grow, what);
       if (p.max !== undefined) out.max = int(p.max, what);
+      if (p.preview === true) out.preview = true;
       return out;
     }
     case 'trigger': {
@@ -199,6 +203,35 @@ function phase(value: unknown): PhaseDef {
     default:
       return fail(what);
   }
+}
+
+function goal(value: unknown): EndGoal {
+  const what = '終了条件';
+  const g = obj(value, what);
+  return { counter: id(g.counter, what), value: int(g.value, what) };
+}
+
+/**
+ * 「誰かの数値が目標に届いたら終わる」の並びを読む。
+ * 前の版では1つだけ（counterReaches）だったので、その形で保存されたものも読めるようにする。
+ */
+function endGoals(end: Obj): EndGoal[] {
+  const goals = end.goals === undefined ? [] : list(end.goals, '終了条件', 20).map(goal);
+  if (end.counterReaches !== undefined) goals.unshift(goal(end.counterReaches));
+  return goals;
+}
+
+/**
+ * 前の版で保存した定義を、いまの形に合わせる。渡した定義を直接書き換える。
+ * 進行中の部屋が持っている定義は読み直さずに使うので、形が変わった項目をここで直す。
+ */
+export function upgradeDef(def: GameDef): GameDef {
+  const end = def.end as GameDef['end'] & { counterReaches?: EndGoal };
+  if (end.counterReaches) {
+    end.goals = [end.counterReaches, ...(end.goals ?? [])];
+    delete end.counterReaches;
+  }
+  return def;
 }
 
 /** 形を確かめながら、ゲーム定義として読み直す。読めなければ理由を返す。 */
@@ -229,10 +262,8 @@ export function parseGameDef(value: unknown): ParseResult {
       victory: { counter: id(victory.counter, '勝敗') },
     };
     if (end.rounds !== undefined) def.end.rounds = int(end.rounds, '終了条件');
-    if (end.counterReaches !== undefined) {
-      const reach = obj(end.counterReaches, '終了条件');
-      def.end.counterReaches = { counter: id(reach.counter, '終了条件'), value: int(reach.value, '終了条件') };
-    }
+    const goals = endGoals(end);
+    if (goals.length > 0) def.end.goals = goals;
     if (victory.tiebreak !== undefined) def.victory.tiebreak = id(victory.tiebreak, '勝敗');
     if (d.visibility !== undefined) def.visibility = oneOf(d.visibility, VISIBILITIES, '見える範囲');
     return { ok: true, def };

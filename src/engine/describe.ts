@@ -1,7 +1,7 @@
 // ゲーム定義から、人が読むルール文とカードの文面を作る。
 // 文面は必ず定義から作るので、「書いてあるルール」と「実際の動き」が食い違わない。
 
-import { DEFAULT_STACK, usesEffectPile, usesManual } from './engine';
+import { DEFAULT_STACK, endsWhenDeckEmpty, usesEffectPile, usesManual, usesPreview } from './engine';
 import type { Action, CardDef, CardEffect, GameDef, PhaseDef, StackRule, Timing, Visibility } from './types';
 
 const TIMING_LABEL: Record<Timing, string> = {
@@ -108,10 +108,14 @@ function countPhrase(phase: { count: number; grow?: number; max?: number }): str
 export function describePhase(def: GameDef, phase: PhaseDef): string {
   const twoPiles = usesEffectPile(def);
   switch (phase.type) {
-    case 'reveal':
-      return twoPiles
-        ? `場に残っているカードを効果の山の捨て札に置き、選ぶ山から${countPhrase(phase)}めくって場に並べる。`
-        : `場に残っているカードを捨て札にし、共通の山札から${countPhrase(phase)}めくって場に並べる。`;
+    case 'reveal': {
+      // 先に見せるのは、流れの中で最初の「場を公開する」だけ
+      const preview = phase.preview === true && def.phases.find((p) => p.type === 'reveal') === phase;
+      const pile = twoPiles ? '選ぶ山' : '共通の山札';
+      const tidy = twoPiles ? '場に残っているカードを効果の山の捨て札に置き、' : '場に残っているカードを捨て札にし、';
+      if (!preview) return `${tidy}${pile}から${countPhrase(phase)}めくって場に並べる。`;
+      return `${tidy}前のラウンドに見せておいたカードを場に並べる（1ラウンド目は、${pile}から${countPhrase(phase)}めくって並べる）。続けて、次のラウンドに出すカードを${pile}からめくり、場のうしろに見せておく。うしろのカードを選べるのは、次のラウンドから。`;
+    }
     case 'trigger':
       return `前に出ていたカードを効果の山の捨て札に置き、効果の山から${countPhrase(phase)}めくる。めくられたカードを選んでいた人は、そのカードの「効果の山から出たとき」の効果を得る。${describeStack(phase.stack ?? DEFAULT_STACK)}`;
     case 'clear':
@@ -143,6 +147,43 @@ function visibilityLines(def: GameDef): string[] {
     default:
       return [];
   }
+}
+
+/**
+ * 終わり方（終了フラグ）を、短い言い方で並べる。どれか1つでも当てはまったら終わる。
+ * 画面やシートに、箇条書きで見せるときに使う。
+ */
+export function describeEndFlags(def: GameDef): string[] {
+  const flags: string[] = [];
+  if (def.end.rounds !== undefined) flags.push(`${def.end.rounds}ラウンドを終えた`);
+  for (const goal of def.end.goals ?? []) flags.push(`誰かの${name(def, goal.counter)}が${goal.value}以上になった`);
+  if (endsWhenDeckEmpty(def)) flags.push(`${usesEffectPile(def) ? '選ぶ山' : '山札'}がなくなった`);
+  return flags;
+}
+
+/** ルール文の「ゲームの終了」。終わり方が2つ以上あるときは、番号を付けて並べる。 */
+function describeEnd(def: GameDef): string[] {
+  const pile = usesEffectPile(def) ? '選ぶ山' : '山札';
+  const one: string[] = [];
+  const many: string[] = [];
+  if (def.end.rounds !== undefined) {
+    one.push(`${def.end.rounds}ラウンドを終えたら終了する。`);
+    many.push(`${def.end.rounds}ラウンドを終えた。`);
+  }
+  for (const goal of def.end.goals ?? []) {
+    one.push(`ラウンドの終わりに、誰かの${name(def, goal.counter)}が${goal.value}以上なら終了する。`);
+    many.push(`ラウンドの終わりに、誰かの${name(def, goal.counter)}が${goal.value}以上になっている。`);
+  }
+  if (endsWhenDeckEmpty(def)) {
+    one.push(`ラウンドの終わりに、${pile}が次のラウンドにめくる枚数に足りなければ終了する。`);
+    many.push(`ラウンドの終わりに、${pile}が次のラウンドにめくる枚数に足りない。`);
+  }
+  if (one.length === 0) return ['終了条件が決まっていない。'];
+  if (one.length === 1) return one;
+  return [
+    `終わり方（終了フラグ）は${many.length}つ。どれか1つでも当てはまったら、そこでゲームを終了する。`,
+    ...many.map((line, i) => `終了フラグ${i + 1}：${line}`),
+  ];
 }
 
 export interface RuleSection {
@@ -189,7 +230,7 @@ export function describeRules(def: GameDef): RuleSection[] {
     whenEmpty === 'reshuffle'
       ? '捨て札を切り直して、新しい山札にする。'
       : whenEmpty === 'end'
-        ? `${pileName}がめくる枚数に足りなくなった時点で、ゲームを終了する。`
+        ? `${pileName}は切り直さない。次のラウンドにめくる枚数に足りなくなったら、ゲームを終了する。`
         : `${pileName}が尽きても切り直さない。出せるぶんだけ出して続ける。`;
   const deck: RuleSection = {
     heading: '山札が尽きたとき',
@@ -199,13 +240,7 @@ export function describeRules(def: GameDef): RuleSection[] {
       : [emptyLine],
   };
 
-  const endLines: string[] = [];
-  if (def.end.rounds !== undefined) endLines.push(`${def.end.rounds}ラウンドを終えたら終了する。`);
-  if (def.end.counterReaches) {
-    const { counter, value } = def.end.counterReaches;
-    endLines.push(`ラウンドの終わりに、誰かの${name(def, counter)}が${value}以上なら終了する。`);
-  }
-  if (endLines.length === 0) endLines.push('終了条件が決まっていない。');
+  const endLines = describeEnd(def);
   if (def.cards.some((c) => c.effects.some((e) => e.when === 'gameEnd'))) {
     endLines.push('終了したら、各自の場のカードの「ゲーム終了時」の効果を処理する。');
   }
@@ -227,6 +262,9 @@ export function describeRules(def: GameDef): RuleSection[] {
         '数値は0より小さくならない。',
         ...(def.phases.some((p) => p.type === 'choose')
           ? ['場にカードが1枚もないときは、全員がパスしたものとして先へ進む。']
+          : []),
+        ...(usesPreview(def) && def.end.rounds !== undefined
+          ? ['最後のラウンドでは、次のラウンドに出すカードはめくらない。']
           : []),
         ...(usesManual(def)
           ? [`〔${MANUAL_MARK}〕と書かれた効果は、サイトは数えない。効果が出た人が、文章のとおりに自分の数値を動かす。`]

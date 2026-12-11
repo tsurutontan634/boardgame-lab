@@ -5,7 +5,7 @@
 // 必要な窓口（保存、つながっている相手の一覧）だけを受け取る。そのぶんテストで丸ごと動かせる。
 
 import { upgradeState } from '../src/engine/engine';
-import { parseGameDef } from '../src/engine/schema';
+import { parseGameDef, upgradeDef } from '../src/engine/schema';
 import type { GameDef, GameState } from '../src/engine/types';
 import { validateDef } from '../src/engine/validate';
 import {
@@ -122,7 +122,7 @@ export class RoomHost {
     const part = stored.get('game') as GamePart | undefined;
     this.room = {
       ...meta,
-      def,
+      def: upgradeDef(def),
       // 前の版のサイトで始めたゲームも、続きから遊べるようにする
       game: part?.game ? upgradeState(part.game) : null,
       before: part?.before ?? null,

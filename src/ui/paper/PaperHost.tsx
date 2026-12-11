@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   PHASE_LABEL,
+  describeEndFlags,
   describeFinish,
   describeRevealed,
   endTable,
@@ -18,7 +19,7 @@ import {
 } from '../../engine';
 import { navigate, newSeed, parseRoute, routeToHash } from '../route';
 import { GameCard, MiniCard } from '../table/GameCard';
-import { Piles, RoundTrack } from '../table/parts';
+import { Piles, RoundTrack, UpcomingRow } from '../table/parts';
 
 interface Props {
   def: GameDef;
@@ -124,7 +125,8 @@ export function PaperHost({ def, seed, steps: initialSteps }: Props) {
   };
 
   const started = steps > 0;
-  const reach = def.end.counterReaches;
+  const goals = def.end.goals ?? [];
+  const flags = describeEndFlags(def);
 
   return (
     <div className="play paper-host" ref={rootRef}>
@@ -229,9 +231,16 @@ export function PaperHost({ def, seed, steps: initialSteps }: Props) {
         )}
       </div>
 
-      {started && !ended && reach && (
+      {started && !ended && flags.length > 1 && (
         <p className="paper-note">
-          誰かの{counterName(def, reach.counter)}が{reach.value}以上になったら、そのラウンドの最後まで進めてから「ここで終わりにする」を押してください
+          <b>終わり方（どれか1つで終わり）：</b>
+          {flags.map((flag, i) => `${i + 1}. ${flag}`).join('　')}
+        </p>
+      )}
+      {started && !ended && goals.length > 0 && (
+        <p className="paper-note">
+          {goals.map((g) => `${counterName(def, g.counter)}が${g.value}以上`).join('、または ')}
+          になった人は、手を挙げて知らせてください。そのラウンドの最後まで進めてから「ここで終わりにする」を押します
           （サイトは各自の数値を知らないので、自動では終わりません）。
         </p>
       )}
@@ -373,6 +382,7 @@ function Stage({ def, state, step, left, limit }: StageProps) {
             </ul>
           </>
         )}
+        <UpcomingRow def={def} cards={state.upcoming} round={step.round} />
       </div>
     );
   }

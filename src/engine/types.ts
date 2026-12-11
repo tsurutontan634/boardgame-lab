@@ -129,8 +129,10 @@ export type PhaseDef =
   /**
    * 場に残っているカードを片づけて、共通の山札からめくる。
    * 枚数は1ラウンド目が count、そのあと1ラウンドごとに grow ずつ増える（max があればそこまで）。
+   * preview が true なら、次のラウンドに出すカードも先にめくって見せておく（選べるのは次のラウンドから）。
+   * 先に見せるのは、流れの中で最初の「場を公開する」だけ。
    */
-  | { type: 'reveal'; count: number; grow?: number; max?: number }
+  | { type: 'reveal'; count: number; grow?: number; max?: number; preview?: boolean }
   /**
    * 効果の山からめくる。めくられたカードを選んでいた人に、そのカードの「効果の山から出たとき」の効果が出る。
    * このフェーズがあるゲームでは、片づけた場のカードは捨て札ではなく、効果の山の捨て札へ行く
@@ -147,11 +149,21 @@ export type PhaseDef =
    */
   | { type: 'choose'; pass?: { counter: string; amount: number } };
 
+/**
+ * ゲームの終わり方（終了フラグ）。どれか1つでも当てはまったら、そこで終わる。
+ * 「山札がなくなったら終わる」も終わり方の1つで、そちらは deck.whenEmpty で決める。
+ */
 export interface EndDef {
   /** このラウンド数を終えたら終了。 */
   rounds?: number;
-  /** ラウンドの終わりに、誰かの counter が value 以上なら終了。 */
-  counterReaches?: { counter: string; value: number };
+  /** ラウンドの終わりに、誰かがこのうちどれか1つでも満たしていたら終了。 */
+  goals?: EndGoal[];
+}
+
+/** 誰かの counter が value 以上になる、という目標。 */
+export interface EndGoal {
+  counter: string;
+  value: number;
 }
 
 export interface VictoryDef {
@@ -222,6 +234,10 @@ export interface GameState {
   awaiting: 'choices' | null;
   deck: string[];
   field: string[];
+  /** 次のラウンドに場に出るカード（先に見せておく設定のときだけ入る）。 */
+  upcoming: string[];
+  /** upcoming が何ラウンド目のためのものか。まだめくっていなければ null。 */
+  upcomingFor: number | null;
   discard: string[];
   /** 効果の山。使わないゲームでは空のまま。 */
   effectDeck: string[];
@@ -234,6 +250,8 @@ export interface GameState {
   endReason: string | null;
   /** 終わった理由の種類。集計に使う。 */
   endCode: EndCode | null;
+  /** 誰かが目標に届いて終わったとき、どの目標か（end.goals の何番目か、0始まり）。 */
+  endGoal?: number;
   ranking: RankingEntry[] | null;
   log: LogEntry[];
   nextUid: number;

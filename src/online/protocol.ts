@@ -127,6 +127,8 @@ export interface SharedGame {
   round: number;
   phaseIndex: number;
   field: string[];
+  /** 次のラウンドに場に出るカード。先に見せておく設定のゲームのときだけ入る。 */
+  upcoming?: string[];
   deck: number;
   discard: number;
   /** 効果の山を使うゲームのときだけ入る。いま表になっているカードと、山・捨て札の枚数。 */

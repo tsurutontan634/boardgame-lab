@@ -12,6 +12,7 @@ import {
   createGame,
   isLegalChoice,
   usesEffectPile,
+  usesPreview,
   usesManual,
 } from '../engine/engine';
 import type { Choice, GameDef, GameState } from '../engine/types';
@@ -491,6 +492,7 @@ function sharedGame(room: RoomState, ctx: Ctx): SharedGame | null {
     round: game.round,
     phaseIndex: game.phaseIndex,
     field: game.field.slice(),
+    ...(usesPreview(room.def) ? { upcoming: game.upcoming.slice() } : null),
     deck: game.deck.length,
     discard: game.discard.length,
     effect: usesEffectPile(room.def)

@@ -337,7 +337,7 @@ describe('気づいたこと', () => {
   });
 
   it('終わらないゲームを見つける', () => {
-    const def = makeDef({ end: { counterReaches: { counter: 'point', value: 5 } } });
+    const def = makeDef({ end: { goals: [{ counter: 'point', value: 5 }] } });
     const report = simulate(def, { players: 2, games: 3, seed: 1, roster: ['random'] });
     expect(report.endCodes.limit).toBe(3);
     expect(codes(findInsights(def, report))).toContain('never-ends');

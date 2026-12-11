@@ -9,6 +9,7 @@ import {
   VISIBILITY_HINT,
   VISIBILITY_LABEL,
   counterUses,
+  describeEndFlags,
   describePhase,
   describeStack,
   freshId,
@@ -18,6 +19,7 @@ import {
   validateDef,
   type CardDef,
   type CounterDef,
+  type EndGoal,
   type GameDef,
   type Issue,
   type PhaseDef,
@@ -550,6 +552,7 @@ function CountControls({ lead, phase, onChange }: { lead: string; phase: CountPh
 function FlowSection({ def, update }: SectionProps) {
   const listRef = useRef<HTMLOListElement>(null);
   const twoPiles = usesEffectPile(def);
+  const firstReveal = def.phases.findIndex((p) => p.type === 'reveal');
   const setPhase = (index: number, phase: PhaseDef) =>
     update({ ...def, phases: def.phases.map((p, i) => (i === index ? phase : p)) });
 
@@ -591,7 +594,23 @@ function FlowSection({ def, update }: SectionProps) {
             <div className="phase-body">
               <span className="phase-name">{PHASE_LABEL[phase.type]}</span>
               {phase.type === 'reveal' && (
-                <CountControls lead={twoPiles ? '選ぶ山から' : '山札から'} phase={phase} onChange={(next) => setPhase(i, next)} />
+                <>
+                  <CountControls lead={twoPiles ? '選ぶ山から' : '山札から'} phase={phase} onChange={(next) => setPhase(i, next)} />
+                  {/* 先に見せられるのは、最初の「場を公開する」だけ */}
+                  {(i === firstReveal || phase.preview) && (
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={phase.preview === true}
+                        onChange={(e) => {
+                          const { preview: _old, ...rest } = phase;
+                          setPhase(i, e.target.checked ? { ...rest, preview: true } : rest);
+                        }}
+                      />
+                      次のラウンドに出るカードも、先に見せておく
+                    </label>
+                  )}
+                </>
               )}
               {phase.type === 'trigger' && (
                 <>
@@ -715,17 +734,48 @@ function EndSection({ def, update }: SectionProps) {
   const twoPiles = usesEffectPile(def);
   // 効果の山を使うゲームでは切り直せないので、「切り直す」は「そのまま続ける」と同じ扱い
   const whenEmpty = twoPiles && def.deck.whenEmpty === 'reshuffle' ? 'continue' : def.deck.whenEmpty;
-  const { rounds, counterReaches } = def.end;
+  const { rounds } = def.end;
+  const goals = def.end.goals ?? [];
+  const flags = describeEndFlags(def);
   const firstCounter = def.counters[0]?.id ?? '';
   const known = (id: string) => def.counters.some((c) => c.id === id);
 
   const setEnd = (end: GameDef['end']) => update({ ...def, end });
+  const setGoals = (next: EndGoal[]) => {
+    const { goals: _old, ...rest } = def.end;
+    setEnd(next.length > 0 ? { ...rest, goals: next } : rest);
+  };
+  const setGoal = (index: number, goal: EndGoal) => setGoals(goals.map((g, i) => (i === index ? goal : g)));
+  const addGoal = () => {
+    // まだ目標にしていない数値を先に選ぶ（勝ちを決める数値があれば、それから）
+    const used = new Set(goals.map((g) => g.counter));
+    const counter =
+      known(def.victory.counter) && !used.has(def.victory.counter)
+        ? def.victory.counter
+        : (def.counters.find((c) => !used.has(c.id))?.id ?? firstCounter);
+    setGoals([...goals, { counter, value: 20 }]);
+  };
 
   return (
     <section className="ed-section" id="ed-end">
       <SectionHead step={5} title="終わり方と勝敗" note="いつゲームが終わり、誰が勝つかを決めます。" />
 
-      <Field label="ゲームが終わるとき" hint="両方に印を付けると、どちらかを満たした時点で終わります。">
+      <Field
+        label="ゲームが終わるとき（終了フラグ）"
+        hint="終わり方はいくつでも重ねられます。どれか1つでも当てはまった時点で、ゲームが終わります。"
+      >
+        <div className="end-flags" aria-label="いまの終わり方">
+          {flags.length === 0 ? (
+            <span className="end-flag is-none">終わり方がまだありません</span>
+          ) : (
+            flags.map((flag, i) => (
+              <span className="end-flag" key={i}>
+                <b>{i + 1}</b>
+                {flag}
+              </span>
+            ))
+          )}
+        </div>
         <div className="ed-options">
           <div className="ed-option">
             <label className="check">
@@ -753,37 +803,44 @@ function EndSection({ def, update }: SectionProps) {
             )}
           </div>
           <div className="ed-option">
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={counterReaches !== undefined}
-                onChange={(e) => {
-                  const { counterReaches: _old, ...rest } = def.end;
-                  const counter = known(def.victory.counter) ? def.victory.counter : firstCounter;
-                  setEnd(e.target.checked ? { ...rest, counterReaches: { counter, value: 20 } } : rest);
-                }}
-              />
-              誰かの数値が目標に届いたら終わる
-            </label>
-            {counterReaches && (
-              <div className="sentence is-indented">
-                <span>誰かの</span>
-                <CounterSelect
-                  def={def}
-                  label="目標にする数値"
-                  value={counterReaches.counter}
-                  onChange={(counter) => setEnd({ ...def.end, counterReaches: { ...counterReaches, counter } })}
-                />
-                <span>が</span>
-                <Stepper
-                  label="目標の数"
-                  value={counterReaches.value}
-                  min={1}
-                  max={LIMITS.amount}
-                  onChange={(value) => setEnd({ ...def.end, counterReaches: { ...counterReaches, value } })}
-                />
-                <span>以上になったら、そのラウンドで終了</span>
-              </div>
+            <span className="ed-label">誰かの数値が目標に届いたら終わる</span>
+            {goals.length > 0 && (
+              <ul className="goal-rows">
+                {goals.map((goal, i) => (
+                  <li className="sentence" key={i}>
+                    <span>誰かの</span>
+                    <CounterSelect
+                      def={def}
+                      label={`目標${i + 1}にする数値`}
+                      value={goal.counter}
+                      onChange={(counter) => setGoal(i, { ...goal, counter })}
+                    />
+                    <span>が</span>
+                    <Stepper
+                      label={`目標${i + 1}の数`}
+                      value={goal.value}
+                      min={1}
+                      max={LIMITS.amount}
+                      onChange={(value) => setGoal(i, { ...goal, value })}
+                    />
+                    <span>以上になったら、そのラウンドで終了</span>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={`目標${i + 1}を外す`}
+                      title="この目標を外す"
+                      onClick={() => setGoals(goals.filter((_, j) => j !== i))}
+                    >
+                      ✕
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {goals.length < LIMITS.goals && (
+              <button type="button" className="button is-small ed-add" onClick={addGoal}>
+                ＋ 目標を足す
+              </button>
             )}
           </div>
         </div>
@@ -821,7 +878,7 @@ function EndSection({ def, update }: SectionProps) {
               checked={whenEmpty === 'end'}
               onChange={() => update({ ...def, deck: { whenEmpty: 'end' } })}
             />
-            その時点でゲームを終了する
+            その時点でゲームを終了する（終わり方の1つになる）
           </label>
         </div>
       </Field>

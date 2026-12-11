@@ -256,7 +256,28 @@
   align-items: center;
   gap: 0.75rem 1rem;
 }
+.sheet-size {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  padding: 0.25rem 0.875rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.sheet-warning {
+  max-width: none;
+  margin: 0;
+  padding: 0.5rem 0.875rem;
+  border-radius: 10px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
 .sheet-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
   overflow-x: auto;
   padding: 2px 2px 12px;
 }
@@ -393,7 +414,7 @@
 }
 .sheet-rounds td,
 .sheet-rounds tbody th {
-  height: 7.6mm;
+  height: 6.8mm;
 }
 .sheet-table .is-narrow {
   width: 7mm;
@@ -420,23 +441,182 @@
   align-items: center;
   justify-content: flex-end;
   gap: 3mm;
-  margin-top: 4mm;
+  margin-top: 3mm;
   font-size: 10pt;
   font-weight: 700;
 }
 .sheet-final-box {
   display: inline-block;
   width: 30mm;
-  height: 13mm;
+  height: 11mm;
   border: 0.7mm solid #111;
   border-radius: 1.5mm;
 }
-.sheet-rules {
-  margin-top: 5mm;
-  padding-top: 3mm;
-  border-top: 0.3mm solid #333;
+/* 終わり方（終了フラグ）：当てはまったものに印を付けられるように、四角を添える */
+.sheet-flags {
+  margin-top: 3mm;
+  padding: 1.5mm 2mm;
+  border: 0.3mm solid #333;
+  border-radius: 1.5mm;
+}
+.sheet-flags-h {
+  display: block;
+  font-size: 8pt;
+  font-weight: 700;
+}
+.sheet-flags ul {
+  list-style: none;
+  margin: 0.5mm 0 0;
+  padding: 0;
+}
+.sheet-flags li {
+  position: relative;
+  padding-left: 4.6mm;
+  line-height: 1.5;
+}
+.sheet-flags li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.32em;
+  width: 2.8mm;
+  height: 2.8mm;
+  border: 0.3mm solid #111;
+  border-radius: 0.5mm;
+}
+
+/* 小さめ：A4に2人ぶん。上下に同じシートを並べて、まん中の点線で切る */
+.sheet.is-pair {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 297mm;
+}
+.sheet-half {
+  flex: none;
+  height: 138.5mm;
+  overflow: hidden;
+  font-size: 7.6pt;
+  line-height: 1.35;
+}
+.sheet-half:first-child {
+  padding-bottom: 5mm;
+}
+.sheet-half + .sheet-half {
+  padding-top: 5mm;
+  border-top: 0.3mm dashed #777;
+}
+.sheet-half .sheet-head {
+  gap: 5mm;
+  padding-bottom: 1.2mm;
+  margin-bottom: 2.2mm;
+  border-bottom-width: 0.5mm;
+}
+.sheet-half .sheet-title {
+  font-size: 12.5pt;
+}
+.sheet-half .sheet-name {
+  font-size: 7.6pt;
+}
+.sheet-half .sheet-line {
+  width: 44mm;
+}
+.sheet-half .sheet-cols {
+  grid-template-columns: minmax(0, 1.36fr) minmax(0, 1fr);
+  gap: 4mm;
+}
+.sheet-half .sheet-h {
+  margin-bottom: 1mm;
+  font-size: 7.6pt;
+}
+.sheet-half .sheet-table th,
+.sheet-half .sheet-table td {
+  padding: 0.5mm 1mm;
+  border-width: 0.25mm;
+}
+.sheet-half .sheet-table thead th {
+  font-size: 6.6pt;
+}
+.sheet-half .sheet-card {
+  gap: 1mm;
+}
+.sheet-half .sheet-art {
+  width: 4.6mm;
+  height: 4.6mm;
+  font-size: 9.5pt;
+}
+.sheet-half .sheet-cost,
+.sheet-half .sheet-when {
+  font-size: 6pt;
+}
+.sheet-half .sheet-marks {
+  gap: 0.8mm;
+  width: 16mm;
+}
+.sheet-half .sheet-box {
+  width: 3.4mm;
+  height: 3.4mm;
+}
+.sheet-half .sheet-rounds td,
+.sheet-half .sheet-rounds tbody th {
+  height: 5.6mm;
+}
+.sheet-half .sheet-table .is-narrow {
+  width: 5.5mm;
+}
+.sheet-half .sheet-table .is-num {
+  width: 13mm;
+}
+.sheet-half .sheet-small {
+  margin-top: 1mm;
+  font-size: 6.2pt;
+}
+.sheet-half .sheet-flags {
+  margin-top: 1.8mm;
+  padding: 1mm 1.6mm;
+}
+.sheet-half .sheet-flags-h {
+  font-size: 6.8pt;
+}
+.sheet-half .sheet-flags li {
+  padding-left: 3.8mm;
+}
+.sheet-half .sheet-flags li::before {
+  width: 2.3mm;
+  height: 2.3mm;
+}
+.sheet-half .sheet-final {
+  gap: 2mm;
+  margin-top: 1.8mm;
   font-size: 8.5pt;
-  line-height: 1.55;
+}
+.sheet-half .sheet-final-box {
+  width: 24mm;
+  height: 9mm;
+  border-width: 0.5mm;
+}
+
+/* 小さめのときのルール：別の1枚に、みんなで読める大きさで */
+.sheet.is-rules-page {
+  font-size: 10.5pt;
+  line-height: 1.65;
+}
+.sheet.is-rules-page .sheet-rule h4 {
+  font-size: 11pt;
+}
+.sheet.is-rules-page .sheet-rule {
+  margin-bottom: 4mm;
+}
+.sheet.is-rules-page .sheet-name {
+  font-size: 10pt;
+}
+
+.sheet-rules {
+  margin-top: 4mm;
+  padding-top: 2.5mm;
+  border-top: 0.3mm solid #333;
+  font-size: 8pt;
+  line-height: 1.5;
 }
 .sheet-rule-cols {
   columns: 2;
@@ -448,7 +628,8 @@
 }
 .sheet-rule h4 {
   margin: 0;
-  font-size: 9pt;
+  color: #111;
+  font-size: 8.5pt;
   font-weight: 700;
 }
 .sheet-rule ol,
@@ -476,6 +657,7 @@
     padding: 0;
   }
   .sheet-scroll {
+    display: block;
     overflow: visible;
     padding: 0;
   }
@@ -486,6 +668,20 @@
     padding: 0;
     border: 0;
     box-shadow: none;
+  }
+  /* 紙の余白（上下10mmずつ）を引いた高さを、2人ぶんで分ける。1枚に収まるよう、わずかに短くする */
+  .sheet.is-pair {
+    height: 276.6mm;
+  }
+  .sheet-half {
+    height: 138.3mm;
+  }
+  .sheet.is-rules-page {
+    break-before: page;
+  }
+  .sheet-flags li::before {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
   .sheet-table thead th,
   .sheet-rounds .is-start td,

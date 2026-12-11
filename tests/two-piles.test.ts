@@ -76,7 +76,13 @@ const points = (s: GameState) => s.players.map((p) => p.counters.point);
 
 /** どの山にあるかを問わず、カードの総数。 */
 const cardTotal = (s: GameState) =>
-  s.deck.length + s.field.length + s.discard.length + s.effectDeck.length + s.effectField.length + s.effectDiscard.length;
+  s.deck.length +
+  s.field.length +
+  s.upcoming.length +
+  s.discard.length +
+  s.effectDeck.length +
+  s.effectField.length +
+  s.effectDiscard.length;
 
 describe('効果の山のあるゲームの進み方', () => {
   it('1ラウンド目は、効果の山が空なので何も起きず、選ぶ山から場が出る', () => {
@@ -139,7 +145,8 @@ describe('効果の山のあるゲームの進み方', () => {
       expect(cardTotal(s)).toBe(total);
       expect(s.discard).toEqual([]);
     }
-    expect(s.round).toBe(10);
+    // 誰かが目標に届くか、選ぶ山がなくなる12ラウンド目までに終わる
+    expect(s.round).toBeLessThanOrEqual(12);
   });
 });
 
@@ -375,7 +382,10 @@ describe('ルール文', () => {
       .join('\n');
     expect(text).toContain('全員共通の「選ぶ山」にする');
     expect(text).toContain('効果の山からラウンドの数と同じ枚数');
-    expect(text).toContain('選ぶ山から3枚めくって場に並べる');
+    // 見本は、次のラウンドに出るカードも先に見せる
+    expect(text).toContain('選ぶ山から3枚めくって並べる');
+    expect(text).toContain('次のラウンドに出すカードを選ぶ山からめくり、場のうしろに見せておく');
+    expect(text).toContain('終わり方（終了フラグ）は3つ');
     expect(text).toContain('すべて効果の山の捨て札に置く');
     expect(text).toContain('効果の山が尽きたら、効果の山の捨て札を切り直して');
     expect(text).toContain('場にカードが1枚もないときは、全員がパスしたものとして先へ進む');
@@ -412,7 +422,9 @@ describe('ボットと自動テスト', () => {
         }
         applyChoicesInPlace(sampleTwoPiles, s, choices);
       }
-      expect(s.round).toBe(10);
+      // 誰かが目標に届くか、選ぶ山（36枚）がなくなる12ラウンド目までに終わる
+      expect(s.round).toBeLessThanOrEqual(12);
+      expect(['counter', 'deck']).toContain(s.endCode);
       for (const p of s.players) for (const v of Object.values(p.counters)) expect(v).toBeGreaterThanOrEqual(0);
     }
   });
@@ -423,7 +435,10 @@ describe('ボットと自動テスト', () => {
     const b = simulate(sampleTwoPiles, options);
     expect(a).toEqual(b);
     expect(a.endCodes.limit).toBe(0);
-    expect(a.endCodes.rounds).toBe(a.games);
+    // 見本の終わり方は3つ：得点の目標、コインの目標、選ぶ山がなくなる
+    expect(a.endCodes.counter + a.endCodes.deck).toBe(a.games);
+    expect(a.endGoals).toHaveLength(2);
+    expect(a.endGoals[0] + a.endGoals[1]).toBe(a.endCodes.counter);
     const codes = findInsights(sampleTwoPiles, a).map((f) => f.code);
     expect(codes.some((c) => c === 'spread' || c === 'spread-wide' || c === 'spread-narrow')).toBe(true);
   });

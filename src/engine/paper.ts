@@ -1,8 +1,8 @@
 // 紙とペンで遊ぶときに使う文章と、印刷するシートの中身を、ゲーム定義から作る。
 // 進行役の画面とシートは、どちらもここで作ったものを並べるだけ。
 
-import { describeAction, describeCost, describeRules, timingLabel, PHASE_LABEL } from './describe';
-import { DEFAULT_STACK, usesEffectPile } from './engine';
+import { describeAction, describeCost, describeEndFlags, describeRules, timingLabel, PHASE_LABEL } from './describe';
+import { DEFAULT_STACK, endsWhenDeckEmpty, revealCount, usesEffectPile } from './engine';
 import type { Action, CardDef, CounterDef, GameDef, PhaseDef, StackRule } from './types';
 
 function cardOf(def: GameDef, id: string): CardDef {
@@ -82,6 +82,8 @@ export function describeFinish(def: GameDef): string[] {
 
 /** 記録欄の行数の上限。これより長いゲームは、裏や別の紙に続けてもらう。 */
 export const SHEET_MAX_ROUNDS = 16;
+/** 小さめのシート（A4に2人ぶん）の記録欄の行数の上限。 */
+export const SHEET_SMALL_ROUNDS = 12;
 /** 印の欄の数の上限。 */
 export const SHEET_MAX_MARKS = 8;
 
@@ -100,8 +102,12 @@ export interface Sheet {
   counters: CounterDef[];
   /** 記録欄のラウンド数。 */
   rounds: number;
-  /** 決めたラウンド数が記録欄より多いか、ラウンド数で終わらないゲームなら true。 */
+  /** 長くても何ラウンドで終わるか（決めたラウンド数か、山札がなくなるまで）。決まらないゲームなら null。 */
+  longest: number | null;
+  /** 記録欄が足りなくなるかもしれないなら true（長さが決まらないか、記録欄より長い）。 */
   roundsOpen: boolean;
+  /** 終わり方（終了フラグ）。どれか1つでも当てはまったら終わる。 */
+  endFlags: string[];
   /** 1ラウンドの流れ（短い見出し）。 */
   flow: string[];
   /** ルールの全文。シートの下に小さく載せる。 */
@@ -110,6 +116,28 @@ export interface Sheet {
   scoreName: string;
   /** 「選んだカード」の列の見出し。 */
   pickLabel: string;
+}
+
+/**
+ * 長くても何ラウンドで終わるか。決めたラウンド数と、山札がなくなるまでのラウンド数の、短いほう。
+ * どちらも決まっていなければ null。
+ */
+export function longestGame(def: GameDef): number | null {
+  let longest = def.end.rounds ?? null;
+  const reveal = def.phases.find((p): p is Extract<PhaseDef, { type: 'reveal' }> => p.type === 'reveal');
+  if (reveal && endsWhenDeckEmpty(def)) {
+    let left = def.cards.reduce((sum, c) => sum + Math.max(0, c.copies), 0);
+    let played = 0;
+    // 1ラウンドに場を公開するフェーズが1つのゲームを数える（いくつもあるゲームは、もっと早く終わる）
+    while (played < 500) {
+      const need = revealCount(reveal, played + 1);
+      if (need <= 0 || need > left) break;
+      left -= need;
+      played++;
+    }
+    longest = longest === null ? played : Math.min(longest, played);
+  }
+  return longest;
 }
 
 /** ゲーム定義から、各自が書き込むシートの中身を作る。 */
@@ -126,8 +154,8 @@ export function buildSheet(def: GameDef): Sheet {
       effects: card.effects.map((e) => ({ when: timingLabel(e.when), text: paperAction(def, e.action) })),
     }));
 
-  const wanted = def.end.rounds;
-  const rounds = Math.min(SHEET_MAX_ROUNDS, wanted ?? 12);
+  const longest = longestGame(def);
+  const rounds = Math.max(1, Math.min(SHEET_MAX_ROUNDS, longest ?? 12));
   const score = def.counters.find((c) => c.id === def.victory.counter);
 
   return {
@@ -135,7 +163,9 @@ export function buildSheet(def: GameDef): Sheet {
     cards,
     counters: def.counters,
     rounds,
-    roundsOpen: wanted === undefined || wanted > SHEET_MAX_ROUNDS,
+    longest,
+    roundsOpen: longest === null || longest > SHEET_MAX_ROUNDS,
+    endFlags: describeEndFlags(def),
     flow: def.phases.map((p) => PHASE_LABEL[p.type]),
     rules: describeRules(def),
     scoreName: score?.name ?? def.victory.counter,

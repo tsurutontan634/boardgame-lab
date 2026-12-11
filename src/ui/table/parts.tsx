@@ -7,6 +7,7 @@ import {
   getCard,
   triggerTimes,
   usesEffectPile,
+  usesPreview,
   type Choice,
   type ChoiceOption,
   type GameDef,
@@ -145,6 +146,47 @@ export function EffectRow({ def, cards, tableau, who = 'あなた' }: EffectRowP
                 ) : (
                   <span className="effect-miss">{owned > 0 ? '効果なし' : '選んでいない'}</span>
                 ))}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+interface UpcomingRowProps {
+  def: GameDef;
+  /** 次のラウンドに場に出るカード。 */
+  cards: readonly string[];
+  round: number;
+}
+
+/**
+ * 次のラウンドに出るカード（先に見せておく設定のゲームだけ）。
+ * 場のうしろに並べる。いまは選べないので、場のカードより小さく、控えめに見せる。
+ */
+export function UpcomingRow({ def, cards, round }: UpcomingRowProps) {
+  if (!usesPreview(def)) return null;
+  const pile = usesEffectPile(def) ? '選ぶ山' : '山札';
+  const none =
+    def.end.rounds !== undefined && round >= def.end.rounds
+      ? 'このラウンドが最後なので、次に出るカードはありません。'
+      : def.deck.whenEmpty === 'end'
+        ? `${pile}がなくなりました。このラウンドでゲームが終わります。`
+        : `${pile}に、次に出せるカードがありません。`;
+  return (
+    <section className="upcoming-row" aria-label="次のラウンドに出るカード">
+      <h3 className="upcoming-title">
+        次のラウンドに出るカード
+        <span className="upcoming-note">いまは選べません</span>
+      </h3>
+      {cards.length === 0 ? (
+        <p className="effect-row-empty">{none}</p>
+      ) : (
+        <ul className="upcoming-cards">
+          {cards.map((cardId, i) => (
+            <li key={`${round}-${i}`}>
+              <GameCard def={def} card={getCard(def, cardId)} size="sm" />
             </li>
           ))}
         </ul>

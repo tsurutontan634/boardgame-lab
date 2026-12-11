@@ -568,6 +568,51 @@
   color: var(--felt-muted);
   border: 1px solid rgba(243, 238, 224, 0.3);
 }
+/* 次のラウンドに出るカード：場のうしろに、小さく控えめに並べる */
+.upcoming-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 12px 14px 14px;
+  border-radius: 14px;
+  border: 1px dashed rgba(243, 238, 224, 0.34);
+  background: rgba(0, 0, 0, 0.13);
+}
+.upcoming-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  margin: 0;
+  color: var(--felt-ink);
+  font-family: var(--font-card);
+  font-size: 15px;
+  font-weight: 500;
+}
+.upcoming-note {
+  font-family: var(--font-table);
+  font-size: 12px;
+  color: var(--felt-muted);
+}
+.upcoming-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px 12px;
+}
+.upcoming-cards > li {
+  display: flex;
+  width: 150px;
+  min-width: 0;
+  opacity: 0.8;
+}
+.upcoming-cards > li > .gcard {
+  width: 100%;
+}
 .pile-text {
   display: flex;
   flex-direction: column;

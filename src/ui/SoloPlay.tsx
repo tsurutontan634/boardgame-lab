@@ -17,7 +17,7 @@ import {
   type PlayerState,
 } from '../engine';
 import { navigate, newSeed, routeToHash } from './route';
-import { EffectRow, FieldSlot, HandPanel, Mat, PassSlot, PhaseStrip, Piles, RoundTrack, signed } from './table/parts';
+import { EffectRow, FieldSlot, HandPanel, Mat, PassSlot, PhaseStrip, Piles, RoundTrack, UpcomingRow, signed } from './table/parts';
 import { CounterIcon, Meeple, playerColor } from './table/pieces';
 
 interface Props {
@@ -184,6 +184,8 @@ export function SoloPlay({ def, players, seed, editable = false }: Props) {
           ) : (
             <ResultBoard def={def} state={state} players={players} onRestart={restart} />
           )}
+
+          {playing && <UpcomingRow def={def} cards={state.upcoming} round={state.round} />}
 
           <div className="seats" role="tablist" aria-label="プレイヤー">
             {state.players.map((p, i) => (

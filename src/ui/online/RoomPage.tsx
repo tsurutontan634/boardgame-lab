@@ -20,7 +20,7 @@ import { createTakeHome } from '../../store/library';
 import { RulesView } from '../RulesView';
 import { routeToHash } from '../route';
 import { GameCard } from '../table/GameCard';
-import { EffectRow, FieldSlot, HandPanel, Mat, PassSlot, PhaseStrip, Piles, RoundTrack, signed } from '../table/parts';
+import { EffectRow, FieldSlot, HandPanel, Mat, PassSlot, PhaseStrip, Piles, RoundTrack, UpcomingRow, signed } from '../table/parts';
 import { CounterIcon, Meeple, playerColor } from '../table/pieces';
 import { currentGames, saveGame } from '../useLibrary';
 import { QrCode } from './QrCode';
@@ -512,6 +512,8 @@ function TableView({ def, shared, game, you, offset, send }: TableProps) {
                     ))}
                 {game.field.length === 0 && <p className="field-empty">場にカードがありません。</p>}
               </div>
+
+              {game.upcoming && <UpcomingRow def={def} cards={game.upcoming} round={game.round} />}
 
               <div className="round-status">
                 <span className="progress" role="img" aria-label={`${shared.counts.seats}人のうち${shared.counts.chosen}人が選び終えた`}>

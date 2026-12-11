@@ -101,7 +101,7 @@ export function counterUses(def: GameDef, counterId: string): string[] {
     if (inEffect) uses.push(`カード「${card.name}」の効果`);
   }
   if (def.phases.some((p) => p.type === 'choose' && p.pass?.counter === counterId)) uses.push('パスでもらえるもの');
-  if (def.end.counterReaches?.counter === counterId) uses.push('終わり方');
+  if (def.end.goals?.some((g) => g.counter === counterId)) uses.push('終わり方');
   if (def.victory.counter === counterId) uses.push('勝敗');
   if (def.victory.tiebreak === counterId) uses.push('同点のときに比べる数値');
   return uses;

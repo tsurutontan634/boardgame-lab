@@ -2,7 +2,7 @@
 // ここにあるのは定義を読むだけで分かる指摘。実際に何百回も回して分かる指摘
 // （強すぎる選び方、選ばれないカードなど）は、自動プレイの側で扱う。
 
-import { revealCount, usesEffectPile, usesManual } from './engine';
+import { endsWhenDeckEmpty, revealCount, usesEffectPile, usesManual } from './engine';
 import { LIMITS } from './schema';
 import type { Action, Amount, GameDef, Issue } from './types';
 
@@ -121,6 +121,9 @@ export function validateDef(def: GameDef): Issue[] {
       warning(where, `一度にめくる枚数（${phase.count}枚）が、山札の総数（${totalCards}枚）より多くなっています。`);
     }
     if (phase.type === 'choose' && phase.pass) checkCounter(where, phase.pass.counter);
+    if (phase.type === 'reveal' && phase.preview && i !== firstReveal) {
+      warning(where, '次のラウンドのカードを先に見せられるのは、最初の「場を公開する」だけです。ここの設定は使われません。');
+    }
   });
 
   // --- 効果の山 ---
@@ -153,20 +156,30 @@ export function validateDef(def: GameDef): Issue[] {
   }
 
   // --- 終了条件 ---
-  const { rounds, counterReaches } = def.end;
-  if (rounds === undefined && !counterReaches) {
+  const { rounds } = def.end;
+  const goals = def.end.goals ?? [];
+  // 山札がなくなったら終わる設定も、終わり方の1つ（切り直さないので、いつか必ず尽きる）
+  const endsByDeck = endsWhenDeckEmpty(def);
+  if (rounds === undefined && goals.length === 0 && !endsByDeck) {
     error('end', '終了条件がありません。ゲームが終わりません。');
   }
   if (rounds !== undefined && rounds < 1) error('end', '終了するラウンド数は1以上にしてください。');
   if (rounds !== undefined && rounds > LIMITS.rounds) error('end', `終了するラウンド数は${LIMITS.rounds}までにしてください。`);
-  if (counterReaches) {
-    checkCounter('end', counterReaches.counter);
-    if (rounds === undefined) {
-      warning(
-        'end',
-        `誰の${counterLabel(counterReaches.counter)}も${counterReaches.value}に届かない場合、ゲームが終わりません。ラウンド数の上限も決めておくと安全です。`,
-      );
+  if (goals.length > LIMITS.goals) error('end', `「誰かの数値が目標に届いたら終わる」は${LIMITS.goals}つまでにしてください。`);
+  const lowest = new Map<string, number>();
+  for (const goal of goals) {
+    checkCounter('end', goal.counter);
+    if (goal.value < 1) error('end', `終わりにする目標（${counterLabel(goal.counter)}）は1以上にしてください。`);
+    if (goal.value > LIMITS.amount) error('end', `終わりにする目標（${counterLabel(goal.counter)}）は${LIMITS.amount}までにしてください。`);
+    if (lowest.has(goal.counter)) {
+      const small = Math.min(lowest.get(goal.counter)!, goal.value);
+      warning('end', `「${counterLabel(goal.counter)}」の目標が2つあります。小さいほう（${small}）に先に届くので、大きいほうは使われません。`);
     }
+    lowest.set(goal.counter, Math.min(lowest.get(goal.counter) ?? Infinity, goal.value));
+  }
+  if (goals.length > 0 && rounds === undefined && !endsByDeck) {
+    const what = goals.map((g) => `${counterLabel(g.counter)}が${g.value}`).join('、');
+    warning('end', `誰も目標（${what}）に届かない場合、ゲームが終わりません。ラウンド数の上限も決めておくと安全です。`);
   }
 
   // --- 山札の枚数とラウンド数の食い違い ---

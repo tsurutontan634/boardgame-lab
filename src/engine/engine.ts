@@ -73,6 +73,22 @@ export function usesManual(def: GameDef): boolean {
   return def.cards.some((c) => c.copies > 0 && c.effects.some((e) => e.action.type === 'manual'));
 }
 
+/** 場を公開するフェーズのうち、流れの中で最初のもの。なければ null。 */
+function firstReveal(def: GameDef): Extract<PhaseDef, { type: 'reveal' }> | null {
+  for (const p of def.phases) if (p.type === 'reveal') return p;
+  return null;
+}
+
+/** 次のラウンドに出るカードを、先に見せておくゲームか。先に見せるのは、最初の「場を公開する」だけ。 */
+export function usesPreview(def: GameDef): boolean {
+  return firstReveal(def)?.preview === true;
+}
+
+/** 山札（選ぶ山）が足りなくなったら終わるゲームか。場を公開するフェーズがなければ、山札は減らない。 */
+export function endsWhenDeckEmpty(def: GameDef): boolean {
+  return def.deck.whenEmpty === 'end' && firstReveal(def) !== null;
+}
+
 /** そのラウンドにめくる枚数。1ラウンド目が count で、1ラウンドごとに grow ずつ増える。 */
 export function revealCount(phase: { count: number; grow?: number; max?: number }, round: number): number {
   const wanted = phase.count + (phase.grow ?? 0) * (round - 1);
@@ -110,6 +126,8 @@ export function createGame(
     awaiting: null,
     deck: shuffled.items,
     field: [],
+    upcoming: [],
+    upcomingFor: null,
     discard: [],
     effectDeck: [],
     effectField: [],
@@ -155,6 +173,8 @@ export function addPlayersInPlace(def: GameDef, s: GameState, names: readonly st
  * 進行中の部屋は、サイトを更新したあとも続きから遊べるようにしたいので、足した項目をここで補う。
  */
 export function upgradeState(s: GameState): GameState {
+  s.upcoming ??= [];
+  s.upcomingFor ??= null;
   s.effectDeck ??= [];
   s.effectField ??= [];
   s.effectDiscard ??= [];
@@ -167,6 +187,7 @@ export function cloneState(s: GameState): GameState {
     ...s,
     deck: s.deck.slice(),
     field: s.field.slice(),
+    upcoming: s.upcoming.slice(),
     discard: s.discard.slice(),
     effectDeck: s.effectDeck.slice(),
     effectField: s.effectField.slice(),
@@ -374,7 +395,7 @@ function run(def: GameDef, s: GameState, obs?: Observer): void {
     const phase = def.phases[s.phaseIndex];
     switch (phase.type) {
       case 'reveal':
-        if (doReveal(def, s, revealCount(phase, s.round), obs)) s.phaseIndex++;
+        if (doReveal(def, s, phase, obs)) s.phaseIndex++;
         break;
       case 'trigger':
         doTrigger(def, s, phase, obs);
@@ -427,15 +448,9 @@ function clearEffectField(s: GameState): void {
   s.effectField = [];
 }
 
-/** 場を公開する。ゲームが終了した場合は false を返す。 */
-function doReveal(def: GameDef, s: GameState, count: number, obs?: Observer): boolean {
-  clearField(def, s);
-
-  if (def.deck.whenEmpty === 'end' && s.deck.length < count) {
-    finish(def, s, 'deck', usesEffectPile(def) ? '選ぶ山が尽きた' : '山札が尽きた', obs);
-    return false;
-  }
-
+/** 山札から count 枚めくる。足りなければ、設定に従って捨て札を切り直すか、めくれるぶんだけにする。 */
+function draw(def: GameDef, s: GameState, count: number): string[] {
+  const cards: string[] = [];
   for (let i = 0; i < count; i++) {
     if (s.deck.length === 0) {
       // 切り直さない設定か、切り直す捨て札がなければ、出せるぶんだけで続ける
@@ -446,13 +461,58 @@ function doReveal(def: GameDef, s: GameState, count: number, obs?: Observer): bo
       s.discard = [];
       log(s, undefined, () => '山札が尽きたので、捨て札を切り直した');
     }
-    s.field.push(s.deck.pop()!);
+    cards.push(s.deck.pop()!);
   }
+  return cards;
+}
 
-  log(s, undefined, () => {
-    const names = s.field.map((id) => `「${getCard(def, id).name}」`).join(' ');
-    return names ? `場を公開：${names}` : '場に公開できるカードがない';
-  });
+function cardNames(def: GameDef, ids: readonly string[]): string {
+  return ids.map((id) => `「${getCard(def, id).name}」`).join(' ');
+}
+
+/** 場を公開する。ゲームが終了した場合は false を返す。 */
+function doReveal(def: GameDef, s: GameState, phase: Extract<PhaseDef, { type: 'reveal' }>, obs?: Observer): boolean {
+  clearField(def, s);
+
+  const count = revealCount(phase, s.round);
+  const ends = def.deck.whenEmpty === 'end';
+  const pile = usesEffectPile(def) ? '選ぶ山' : '山札';
+  const preview = phase.preview === true && firstReveal(def) === phase;
+  // 前のラウンドに見せておいたカードがあれば、それがこのラウンドの場になる
+  const shown = preview && s.upcomingFor === s.round;
+
+  // 足りるかどうかは、ふつうはラウンドの終わりに確かめて終わらせている。
+  // ここで足りなくなるのは、1ラウンド目から足りないときと、1ラウンドに何度も場を公開するとき。
+  if (ends && (shown ? s.upcoming.length : s.deck.length) < count) {
+    finish(def, s, 'deck', `${pile}が尽きた`, obs);
+    return false;
+  }
+  if (shown) {
+    s.field = s.upcoming;
+    s.upcoming = [];
+  } else {
+    s.field = draw(def, s, count);
+  }
+  log(s, undefined, () => (s.field.length > 0 ? `場を公開：${cardNames(def, s.field)}` : '場に公開できるカードがない'));
+
+  if (preview) {
+    s.upcomingFor = s.round + 1;
+    const last = def.end.rounds !== undefined && s.round >= def.end.rounds;
+    const next = revealCount(phase, s.round + 1);
+    if (last) {
+      // 決めたラウンド数の最後のラウンドなら、次に出るカードはない
+      s.upcoming = [];
+    } else if (ends && s.deck.length < next) {
+      // 山が足りなくなったら終わるゲームでは、足りないぶんを半端に見せない
+      s.upcoming = [];
+      log(s, undefined, () => `${pile}が足りないので、次のラウンドに出るカードはない`);
+    } else {
+      s.upcoming = draw(def, s, next);
+      log(s, undefined, () =>
+        s.upcoming.length > 0 ? `次のラウンドに出る：${cardNames(def, s.upcoming)}` : '次のラウンドに出せるカードがない',
+      );
+    }
+  }
   return true;
 }
 
@@ -482,7 +542,7 @@ function doTrigger(
   }
 
   log(s, undefined, () => {
-    const names = s.effectField.map((id) => `「${getCard(def, id).name}」`).join(' ');
+    const names = cardNames(def, s.effectField);
     return names ? `効果の山から：${names}` : '効果の山には、まだめくれるカードがない';
   });
 
@@ -541,16 +601,30 @@ function doResolve(def: GameDef, s: GameState, obs?: Observer): void {
 }
 
 function endOfRound(def: GameDef, s: GameState, obs?: Observer): void {
-  const { rounds, counterReaches } = def.end;
+  const { rounds, goals } = def.end;
   if (rounds !== undefined && s.round >= rounds) {
     finish(def, s, 'rounds', `${rounds}ラウンドが終わった`, obs);
     return;
   }
-  if (counterReaches) {
-    const hit = s.players.find((p) => (p.counters[counterReaches.counter] ?? 0) >= counterReaches.value);
-    if (hit) {
-      const reason = `${hit.name}の${counterName(def, counterReaches.counter)}が${counterReaches.value}に届いた`;
-      finish(def, s, 'counter', reason, obs);
+  // 終了フラグ：誰かがどれか1つでも満たしていたら、このラウンドで終わる（上に書いたものを先に見る）
+  if (goals) {
+    for (let i = 0; i < goals.length; i++) {
+      const goal = goals[i];
+      const hit = s.players.find((p) => (p.counters[goal.counter] ?? 0) >= goal.value);
+      if (hit) {
+        s.endGoal = i;
+        finish(def, s, 'counter', `${hit.name}の${counterName(def, goal.counter)}が${goal.value}に届いた`, obs);
+        return;
+      }
+    }
+  }
+  // 終了フラグ：山札が、次のラウンドの場に出すぶんに足りない
+  const reveal = firstReveal(def);
+  if (reveal && def.deck.whenEmpty === 'end') {
+    const shown = reveal.preview === true && s.upcomingFor === s.round + 1;
+    const have = shown ? s.upcoming.length : s.deck.length;
+    if (have < revealCount(reveal, s.round + 1)) {
+      finish(def, s, 'deck', `${usesEffectPile(def) ? '選ぶ山' : '山札'}が尽きた`, obs);
       return;
     }
   }
@@ -670,6 +744,8 @@ export function createTable(def: GameDef, seed: number): GameState {
     awaiting: null,
     deck: shuffled.items,
     field: [],
+    upcoming: [],
+    upcomingFor: null,
     discard: [],
     effectDeck: [],
     effectField: [],
@@ -716,7 +792,7 @@ export function stepTable(def: GameDef, state: GameState): TableProgress {
     const round = s.round;
     switch (phase.type) {
       case 'reveal':
-        if (!doReveal(def, s, revealCount(phase, s.round))) return { state: s, step: null };
+        if (!doReveal(def, s, phase)) return { state: s, step: null };
         break;
       case 'trigger':
         doTrigger(def, s, phase);

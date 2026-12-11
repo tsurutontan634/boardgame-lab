@@ -256,7 +256,7 @@ describe('ゲームの終了', () => {
           effects: [{ when: 'onAcquire', action: { type: 'gain', counter: 'point', amount: { type: 'fixed', value: 5 } } }],
         }),
       ],
-      end: { counterReaches: { counter: 'point', value: 10 } },
+      end: { goals: [{ counter: 'point', value: 10 }] },
     });
     let s = everyone(def, createGame(def, ['A'], 1), TAKE);
     expect(s.status).toBe('playing');
@@ -271,7 +271,8 @@ describe('ゲームの終了', () => {
     s = everyone(def, s, PASS);
     expect(s.status).toBe('ended');
     expect(s.endReason).toBe('山札が尽きた');
-    expect(s.round).toBe(3);
+    // 2枚を使い切ったラウンドの終わりに、次に出すカードがないので、そこで終わる
+    expect(s.round).toBe(2);
   });
 
   it('山札が尽きたら切り直す設定', () => {
@@ -286,7 +287,7 @@ describe('ゲームの終了', () => {
   it('終了条件に届かない定義でも止まる', () => {
     const def = makeDef({
       phases: [{ type: 'resolve' }],
-      end: { counterReaches: { counter: 'point', value: 1 } },
+      end: { goals: [{ counter: 'point', value: 1 }] },
     });
     const s = createGame(def, ['A'], 1);
     expect(s.status).toBe('ended');

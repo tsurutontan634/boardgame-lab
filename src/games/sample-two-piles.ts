@@ -7,15 +7,20 @@ import type { GameDef } from '../engine';
 // ラウンドの数だけめくり、めくられたカードを選んでいた人に効果が出る。
 // ラウンドが進むほどめくる枚数が増えるので、得られるものがふくらんでいく。
 //
-// 新しい部品（効果の山、めくる枚数が増える、場を片づける）を確かめるための題材で、
+// 次のラウンドに出る3枚も、場のうしろに先に見せておく。
+// 終わり方（終了フラグ）は3つで、どれか1つでも当てはまったら、そのラウンドで終わる：
+// 誰かの得点が50に届く / 誰かのコインが20に届く / 選ぶ山がなくなる（12ラウンド）。
+// 得点を伸ばすゲームなので、1人でも遊べる。
+//
+// 新しい部品（効果の山、めくる枚数が増える、場を片づける、先に見せる、終了フラグ）を確かめるための題材で、
 // 数値のバランスは調整していない。
 export const sampleTwoPiles: GameDef = {
   schema: 1,
   id: 'sample-two-piles',
   name: 'ふたつの山（見本）',
   summary:
-    '場に出たカードから毎ラウンド1枚を選ぶ。出たカードはすべて「効果の山」に加わり、そこからめくられるたびに、選んでいた人に効果が出る。めくる枚数は毎ラウンド1枚ずつ増える。',
-  players: { min: 2, max: null },
+    '場に出たカードから毎ラウンド1枚を選ぶ。出たカードはすべて「効果の山」に加わり、そこからめくられるたびに、選んでいた人に効果が出る。めくる枚数は毎ラウンド1枚ずつ増える。終わり方は3つあり、どれか1つで終わる。',
+  players: { min: 1, max: null },
   counters: [
     { id: 'coin', name: 'コイン', initial: 0, token: 'coin' },
     { id: 'point', name: '得点', initial: 0, token: 'star' },
@@ -126,13 +131,18 @@ export const sampleTwoPiles: GameDef = {
       ],
     },
   ],
-  deck: { whenEmpty: 'continue' },
+  deck: { whenEmpty: 'end' },
   phases: [
     { type: 'trigger', count: 1, grow: 1, stack: 'match' },
-    { type: 'reveal', count: 3 },
+    { type: 'reveal', count: 3, preview: true },
     { type: 'choose' },
     { type: 'clear' },
   ],
-  end: { rounds: 10 },
+  end: {
+    goals: [
+      { counter: 'point', value: 50 },
+      { counter: 'coin', value: 20 },
+    ],
+  },
   victory: { counter: 'point', tiebreak: 'coin' },
 };

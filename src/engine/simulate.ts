@@ -75,6 +75,8 @@ export interface SimReport {
   rounds: Tally;
   /** 終わった理由ごとのゲーム数。 */
   endCodes: Record<EndCode, number>;
+  /** 「誰かの数値が目標に届いた」で終わったゲームの数を、目標ごとに（end.goals と同じ並び）。 */
+  endGoals: number[];
   /** 1位、最下位、全員の最終得点。 */
   winnerScore: Tally;
   lastScore: Tally;
@@ -159,6 +161,7 @@ export function createSimulation(def: GameDef, options: SimOptions): Simulation 
     roster,
     rounds: emptyTally(),
     endCodes: { rounds: 0, counter: 0, deck: 0, limit: 0 },
+    endGoals: (def.end.goals ?? []).map(() => 0),
     winnerScore: emptyTally(),
     lastScore: emptyTally(),
     allScore: emptyTally(),
@@ -237,6 +240,9 @@ export function createSimulation(def: GameDef, options: SimOptions): Simulation 
     report.games++;
     add(report.rounds, s.round);
     report.endCodes[s.endCode ?? 'limit']++;
+    if (s.endCode === 'counter' && s.endGoal !== undefined && s.endGoal < report.endGoals.length) {
+      report.endGoals[s.endGoal]++;
+    }
 
     const ranking = s.ranking ?? [];
     const winners = ranking.filter((r) => r.rank === 1).map((r) => r.player);

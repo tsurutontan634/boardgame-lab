@@ -108,11 +108,15 @@ describe('進行役の卓（プレイヤーなしで山だけを進める）', (
     expect(replayTable(sampleTwoPiles, 7, 0).step).toBeNull();
   });
 
-  it('見本「ふたつの山」は、30回押すと10ラウンドが終わる', () => {
-    const before = replayTable(sampleTwoPiles, 3, 30);
+  it('見本「ふたつの山」は、36回押すと12ラウンドが終わり、選ぶ山がなくなって終わる', () => {
+    // 1ラウンドに止まる手順は3つ（効果の山・場を公開・選ぶ）。選ぶ山は36枚で、毎ラウンド3枚使う
+    const before = replayTable(sampleTwoPiles, 3, 36);
     expect(before.state.status).toBe('playing');
-    expect(before.state.round).toBe(10);
-    expect(replayTable(sampleTwoPiles, 3, 31).state.status).toBe('ended');
+    expect(before.state.round).toBe(12);
+    const end = replayTable(sampleTwoPiles, 3, 37).state;
+    expect(end.status).toBe('ended');
+    expect(end.endReason).toBe('選ぶ山が尽きた');
+    expect(end.round).toBe(12);
   });
 
   it('効果の山を使わないゲームでも進められる（効果の処理は各自が紙で行う）', () => {
@@ -144,7 +148,7 @@ describe('進行役の卓（プレイヤーなしで山だけを進める）', (
   });
 
   it('終わらない定義でも固まらない', () => {
-    const def = makeDef({ phases: [{ type: 'clear' }], end: { counterReaches: { counter: 'point', value: 10 } } });
+    const def = makeDef({ phases: [{ type: 'clear' }], end: { goals: [{ counter: 'point', value: 10 }] } });
     const p = stepTable(def, createTable(def, 1));
     expect(p.state.status).toBe('ended');
     expect(p.state.endCode).toBe('limit');
@@ -202,7 +206,9 @@ describe('印刷するシート', () => {
 
   it('記録欄は決めたラウンド数ぶん。数値の列と、勝敗を決める数値の欄がある', () => {
     const sheet = buildSheet(sampleTwoPiles);
-    expect(sheet.rounds).toBe(10);
+    // 見本は選ぶ山（36枚）がなくなるまで：毎ラウンド3枚なので、長くても12ラウンド
+    expect(sheet.rounds).toBe(12);
+    expect(sheet.longest).toBe(12);
     expect(sheet.roundsOpen).toBe(false);
     expect(sheet.counters.map((c) => c.name)).toEqual(['コイン', '得点']);
     expect(sheet.scoreName).toBe('得点');
@@ -220,7 +226,7 @@ describe('印刷するシート', () => {
     const long = buildSheet(makeDef({ end: { rounds: 40 } }));
     expect(long.rounds).toBe(SHEET_MAX_ROUNDS);
     expect(long.roundsOpen).toBe(true);
-    const open = buildSheet(makeDef({ end: { counterReaches: { counter: 'point', value: 20 } } }));
+    const open = buildSheet(makeDef({ end: { goals: [{ counter: 'point', value: 20 }] } }));
     expect(open.rounds).toBe(12);
     expect(open.roundsOpen).toBe(true);
   });
@@ -275,9 +281,9 @@ describe('画面', () => {
   });
 
   it('進行役の画面：終わったら、得点の数え方を出す', () => {
-    const html = renderToStaticMarkup(createElement(PaperHost, { def: sampleTwoPiles, seed: 7, steps: 31 }));
+    const html = renderToStaticMarkup(createElement(PaperHost, { def: sampleTwoPiles, seed: 7, steps: 37 }));
     expect(html).toContain('ゲーム終了');
-    expect(html).toContain('10ラウンドが終わった');
+    expect(html).toContain('選ぶ山が尽きた');
     expect(html).toContain('得点がいちばん多い人の勝ち');
     expect(html).toContain('新しい山でもう一度');
   });
@@ -287,7 +293,13 @@ describe('画面', () => {
     expect(html).toContain('印刷する');
     expect(html).toContain('なまえ');
     for (const c of sampleTwoPiles.cards) expect(html).toContain(c.name);
-    expect(html.match(/class="sheet-box"/g)).toHaveLength(36);
+    // 最初は小さめ（A4に2人ぶん）なので、同じシートが2つ並ぶ
+    expect(html).toContain('小さめ（A4に2人ぶん）');
+    expect(html.match(/class="sheet-half"/g)).toHaveLength(2);
+    expect(html.match(/class="sheet-box"/g)).toHaveLength(72);
+    expect(html).toContain('ゲームが終わるとき（どれか1つ）');
+    expect(html).toContain('誰かの得点が50以上になった');
+    expect(html).toContain('選ぶ山がなくなった');
     expect(html).toContain('最後の得点');
     expect(html).toContain('1ラウンドの流れ');
     expect(html).toContain('印1つが、カード1枚ぶん');

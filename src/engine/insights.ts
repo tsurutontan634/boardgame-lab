@@ -5,7 +5,7 @@
 
 import { botInfo } from './bots';
 import { describeCost } from './describe';
-import { MAX_ROUNDS } from './engine';
+import { MAX_ROUNDS, endsWhenDeckEmpty, usesEffectPile } from './engine';
 import { mean, type CardStat, type SimReport } from './simulate';
 import type { GameDef } from './types';
 
@@ -114,6 +114,36 @@ export function findInsights(def: GameDef, report: SimReport): Finding[] {
         min === max
           ? `${games}ゲームすべて、${min}ラウンドで終わりました。`
           : `${games}ゲームすべて終わりました。長さは${min}〜${max}ラウンド（平均${num(mean(report.rounds))}ラウンド）でした。`,
+    });
+  }
+
+  // --- どの終わり方で終わったか ---
+  // 終わり方（終了フラグ）が2つ以上あるとき、それぞれが何割のゲームを終わらせたかを見せる。
+  const endings: { label: string; count: number }[] = [];
+  if (def.end.rounds !== undefined) {
+    endings.push({ label: `${def.end.rounds}ラウンドを終えた`, count: report.endCodes.rounds });
+  }
+  (def.end.goals ?? []).forEach((goal, i) => {
+    endings.push({ label: `誰かの${counterLabel(goal.counter)}が${goal.value}以上`, count: report.endGoals[i] ?? 0 });
+  });
+  if (endsWhenDeckEmpty(def)) {
+    endings.push({ label: `${usesEffectPile(def) ? '選ぶ山' : '山札'}がなくなった`, count: report.endCodes.deck });
+  }
+  if (endings.length >= 2) {
+    const unused = enough ? endings.filter((e) => e.count === 0) : [];
+    out.push({
+      level: unused.length > 0 ? 'caution' : 'note',
+      code: 'end-flags',
+      title:
+        unused.length > 0
+          ? `一度も使われなかった終わり方があります（${unused.length}つ）`
+          : 'どの終わり方で終わったか',
+      detail: endings.map((e) => `「${e.label}」${pct(e.count / games)}`).join('、') + '。',
+      ...(unused.length > 0
+        ? {
+            hint: `${unused.map((e) => `「${e.label}」`).join('')}では、${games}ゲームのうち一度も終わりませんでした。目標の数を下げるか、ほかの終わり方を遅くすると、使われるようになります。`,
+          }
+        : null),
     });
   }
 
