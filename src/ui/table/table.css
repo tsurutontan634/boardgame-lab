@@ -222,6 +222,19 @@
   color: var(--card-muted);
   font-weight: 900;
 }
+/* 文章で書いた効果（各自が手で処理する） */
+.manual-text {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.manual-mark {
+  margin-right: 3px;
+}
+.is-sm .manual-text {
+  font-size: 12px;
+}
 .gcard-foot {
   padding: 0 12px 10px;
   font-size: 12px;
@@ -869,6 +882,96 @@
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 16px 12px;
   padding-top: 4px;
+}
+
+/* ---------- 手で処理する効果 ---------- */
+
+.hand-todo {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+}
+.hand-todo li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 7px 11px;
+  border-radius: 9px;
+  background: var(--card-paper);
+  color: var(--card-ink);
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+.hand-todo b {
+  white-space: nowrap;
+}
+.hand-times {
+  margin-left: 4px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #1b1b1b;
+  color: #fff;
+  font-size: 12px;
+}
+.hand-counters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+}
+.hand-counter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--felt-ink);
+}
+.hand-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 14px;
+}
+.hand-btn {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--card-paper);
+  color: var(--card-ink);
+  font: inherit;
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35);
+}
+.hand-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+}
+.hand-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.hand-btn:focus-visible {
+  outline: 3px solid var(--felt-ink);
+  outline-offset: 3px;
+}
+.hand-value {
+  min-width: 2.2em;
+  font-size: 22px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.hand-help {
+  margin: 0;
+  max-width: none;
+  color: var(--felt-muted);
+  font-size: 12.5px;
 }
 
 /* ---------- 結果 ---------- */

@@ -110,7 +110,12 @@ export type Action =
   /** カウンターを増やす（負の値なら減らす）。 */
   | { type: 'gain'; counter: string; amount: Amount }
   /** from を払って to を得る。払えないときは何も起きない。 */
-  | { type: 'convert'; from: string; fromAmount: number; to: string; toAmount: number };
+  | { type: 'convert'; from: string; fromAmount: number; to: string; toAmount: number }
+  /**
+   * 文章で書いた効果。サイトは文章を見せるだけで、数値は各自が手で動かす。
+   * 部品にない効果を、まず試すためのもの。ボットのテストでは「何も起きない効果」として扱う。
+   */
+  | { type: 'manual'; text: string };
 
 /** 効果の「どれだけ」。 */
 export type Amount =
@@ -178,6 +183,15 @@ export interface PlayerState {
   tableau: CardInstance[];
   /** このラウンドの選択。全員そろうまで他の人には見せない。 */
   choice: Choice | null;
+  /** 手で処理する効果のうち、前に選んでからいままでに出たもの。画面で「やること」として見せる。 */
+  todo?: ManualTodo[];
+}
+
+/** 手で処理する効果が出た、という覚え書き。同じカードの同じ文章は、回数にまとめる。 */
+export interface ManualTodo {
+  cardId: string;
+  text: string;
+  times: number;
 }
 
 export interface LogEntry {
@@ -185,6 +199,8 @@ export interface LogEntry {
   /** プレイヤーに関する記録なら、その番号（0始まり）。 */
   player?: number;
   text: string;
+  /** 数値を手で動かした記録。続けて動かしたときに、1行にまとめるために持つ。 */
+  adjust?: { counter: string; delta: number };
 }
 
 export interface RankingEntry {

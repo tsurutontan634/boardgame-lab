@@ -5,7 +5,8 @@
 //
 // 外から届いたものは、ここの parse 系の関数で形を確かめてから使う。
 
-import type { Choice, GameDef, Visibility } from '../engine';
+import type { Choice, GameDef, ManualTodo, Visibility } from '../engine';
+import { ADJUST_MAX } from '../engine/engine';
 import { VISIBILITIES } from '../engine/schema';
 
 /** ゲーム中に、ほかの人の様子をどこまで見せるか。ゲームの設計が最初の値を持ち、部屋ごとに変えられる。 */
@@ -171,6 +172,8 @@ export interface Mine {
   /** いまの順位。見せない設定のあいだは null。 */
   rank: { rank: number; of: number } | null;
   log: LogLine[];
+  /** 手で処理する効果のうち、いま出ているもの（文章で書いた効果のあるゲームだけ）。 */
+  todo: ManualTodo[];
 }
 
 /** その人だけに送る部分。まだ部屋に入っていない（名前を入れていない）人は null。 */
@@ -205,6 +208,8 @@ export type ClientMessage =
   | { t: 'start' }
   | { t: 'choose'; game: number; round: number; choice: Choice | null }
   | { t: 'close'; game: number; round: number }
+  /** 自分の数値を手で動かす（文章で書いた効果を処理するとき）。 */
+  | { t: 'adjust'; counter: string; delta: number }
   | { t: 'stop' };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -300,6 +305,12 @@ export function parseClientMessage(text: string): ClientMessage | null {
     }
     case 'close':
       return isCount(data.game, 1e6) && isCount(data.round, 1e6) ? { t: 'close', game: data.game, round: data.round } : null;
+    case 'adjust': {
+      const { counter, delta } = data;
+      if (typeof counter !== 'string' || counter.length > 64) return null;
+      if (typeof delta !== 'number' || !Number.isInteger(delta) || delta === 0 || Math.abs(delta) > ADJUST_MAX) return null;
+      return { t: 'adjust', counter, delta };
+    }
     default:
       return null;
   }

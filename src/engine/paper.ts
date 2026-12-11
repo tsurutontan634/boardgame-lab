@@ -3,7 +3,7 @@
 
 import { describeAction, describeCost, describeRules, timingLabel, PHASE_LABEL } from './describe';
 import { DEFAULT_STACK, usesEffectPile } from './engine';
-import type { CardDef, CounterDef, GameDef, PhaseDef, StackRule } from './types';
+import type { Action, CardDef, CounterDef, GameDef, PhaseDef, StackRule } from './types';
 
 function cardOf(def: GameDef, id: string): CardDef {
   return def.cards.find((c) => c.id === id) ?? { id, name: id, copies: 0, effects: [] };
@@ -14,6 +14,11 @@ function cardOf(def: GameDef, id: string): CardDef {
 // ---------------------------------------------------------------------------
 
 /** 効果の山から出たカード1種類ぶんの読み上げ。 */
+/** 紙で遊ぶときは、どの効果も各自が手で処理する。文章で書いた効果に「手で」の目印は付けない。 */
+function paperAction(def: GameDef, action: Action): string {
+  return action.type === 'manual' ? action.text.trim() : describeAction(def, action);
+}
+
 export interface RevealedGroup {
   card: CardDef;
   /** この手順で同じカードが何枚出たか。 */
@@ -49,7 +54,7 @@ export function describeRevealed(def: GameDef, cardIds: readonly string[]): Reve
   return order.map((id) => {
     const card = cardOf(def, id);
     const count = counts.get(id)!;
-    const effects = card.effects.filter((e) => e.when === 'onReveal').map((e) => describeAction(def, e.action));
+    const effects = card.effects.filter((e) => e.when === 'onReveal').map((e) => paperAction(def, e.action));
     return { card, count, effects, times: effects.length > 0 ? describeTimes(stack, count) : null };
   });
 }
@@ -59,7 +64,7 @@ export function describeFinish(def: GameDef): string[] {
   const lines: string[] = [];
   const endCards = def.cards.filter((c) => c.copies > 0 && c.effects.some((e) => e.when === 'gameEnd'));
   for (const card of endCards) {
-    const effects = card.effects.filter((e) => e.when === 'gameEnd').map((e) => describeAction(def, e.action));
+    const effects = card.effects.filter((e) => e.when === 'gameEnd').map((e) => paperAction(def, e.action));
     lines.push(`「${card.name}」に印がある人：印1つにつき ${effects.join('、')}`);
   }
   const score = def.counters.find((c) => c.id === def.victory.counter)?.name ?? def.victory.counter;
@@ -118,7 +123,7 @@ export function buildSheet(def: GameDef): Sheet {
       // 山を切り直すゲームでは同じカードが何度も出るので、少ない種類にも3つは用意する。
       marks: Math.min(SHEET_MAX_MARKS, twoPiles ? card.copies : Math.max(3, card.copies)),
       cost: card.cost && card.cost.amount > 0 ? describeCost(def, card) : null,
-      effects: card.effects.map((e) => ({ when: timingLabel(e.when), text: describeAction(def, e.action) })),
+      effects: card.effects.map((e) => ({ when: timingLabel(e.when), text: paperAction(def, e.action) })),
     }));
 
   const wanted = def.end.rounds;

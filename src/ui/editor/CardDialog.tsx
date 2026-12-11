@@ -311,7 +311,9 @@ function EffectEditor({ def, effect, tags, onChange, onRemove }: EffectEditorPro
     setAction(
       kind === 'gain'
         ? { type: 'gain', counter: first, amount: { type: 'fixed', value: 1 } }
-        : { type: 'convert', from: first, fromAmount: 1, to: second, toAmount: 1 },
+        : kind === 'convert'
+          ? { type: 'convert', from: first, fromAmount: 1, to: second, toAmount: 1 }
+          : { type: 'manual', text: '' },
     );
   };
 
@@ -336,11 +338,29 @@ function EffectEditor({ def, effect, tags, onChange, onRemove }: EffectEditorPro
           <select value={action.type} onChange={(e) => changeKind(e.target.value as Action['type'])}>
             <option value="gain">数値を増やす・減らす</option>
             <option value="convert">数値を払って、別の数値を得る</option>
+            <option value="manual">文章で書く（各自が手で処理する）</option>
           </select>
         </label>
       </div>
 
-      {action.type === 'gain' ? (
+      {action.type === 'manual' ? (
+        <div className="manual-editor">
+          <label className="slot is-wide">
+            <span className="slot-name">効果の文章</span>
+            <input
+              type="text"
+              value={action.text}
+              maxLength={LIMITS.manualText}
+              placeholder="例：となりの人とじゃんけんをして、勝ったら得点+2"
+              onChange={(e) => setAction({ type: 'manual', text: e.target.value })}
+            />
+          </label>
+          <p className="option-help">
+            サイトはこの文章を見せるだけです。効果が出た人が、自分の数値を「＋」「−」で動かします（紙なら自分で書く）。
+            ボットのテストでは、何も起きない効果として扱います。
+          </p>
+        </div>
+      ) : action.type === 'gain' ? (
         <GainEditor def={def} action={action} tags={tags} onChange={setAction} />
       ) : (
         <div className="sentence">

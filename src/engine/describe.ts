@@ -1,7 +1,7 @@
 // ゲーム定義から、人が読むルール文とカードの文面を作る。
 // 文面は必ず定義から作るので、「書いてあるルール」と「実際の動き」が食い違わない。
 
-import { DEFAULT_STACK, usesEffectPile } from './engine';
+import { DEFAULT_STACK, usesEffectPile, usesManual } from './engine';
 import type { Action, CardDef, CardEffect, GameDef, PhaseDef, StackRule, Timing, Visibility } from './types';
 
 const TIMING_LABEL: Record<Timing, string> = {
@@ -71,7 +71,11 @@ export function timingLabel(timing: Timing): string {
   return TIMING_LABEL[timing];
 }
 
+/** 文章で書いた効果に添える目印。サイトは数えず、各自が手で処理する。 */
+export const MANUAL_MARK = '手で';
+
 export function describeAction(def: GameDef, action: Action): string {
+  if (action.type === 'manual') return `${action.text.trim() || '（文章がまだありません）'}〔${MANUAL_MARK}〕`;
   if (action.type === 'convert') {
     return `${name(def, action.from)}${action.fromAmount}を払って${name(def, action.to)}${signed(action.toAmount)}`;
   }
@@ -219,9 +223,16 @@ export function describeRules(def: GameDef): RuleSection[] {
     {
       heading: '補足',
       numbered: false,
-      lines: def.phases.some((p) => p.type === 'choose')
-        ? ['数値は0より小さくならない。', '場にカードが1枚もないときは、全員がパスしたものとして先へ進む。', ...visibilityLines(def)]
-        : ['数値は0より小さくならない。', ...visibilityLines(def)],
+      lines: [
+        '数値は0より小さくならない。',
+        ...(def.phases.some((p) => p.type === 'choose')
+          ? ['場にカードが1枚もないときは、全員がパスしたものとして先へ進む。']
+          : []),
+        ...(usesManual(def)
+          ? [`〔${MANUAL_MARK}〕と書かれた効果は、サイトは数えない。効果が出た人が、文章のとおりに自分の数値を動かす。`]
+          : []),
+        ...visibilityLines(def),
+      ],
     },
   ];
 }

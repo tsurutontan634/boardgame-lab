@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import {
+  adjustCounter,
+  usesManual,
   allChosen,
   choiceOptions,
   clearChoice,
@@ -15,7 +17,7 @@ import {
   type PlayerState,
 } from '../engine';
 import { navigate, newSeed, routeToHash } from './route';
-import { EffectRow, FieldSlot, Mat, PassSlot, PhaseStrip, Piles, RoundTrack, signed } from './table/parts';
+import { EffectRow, FieldSlot, HandPanel, Mat, PassSlot, PhaseStrip, Piles, RoundTrack, signed } from './table/parts';
 import { CounterIcon, Meeple, playerColor } from './table/pieces';
 
 interface Props {
@@ -206,6 +208,16 @@ export function SoloPlay({ def, players, seed, editable = false }: Props) {
             // 直前のラウンドで置いたカードには NEW を付ける
             newestRound={state.status === 'ended' ? state.round : state.round - 1}
           />
+          {usesManual(def) && (
+            <HandPanel
+              def={def}
+              name={active.name}
+              seat={seat}
+              counters={active.counters}
+              todo={active.todo ?? []}
+              onAdjust={(counter, delta) => setState(adjustCounter(def, state, seat, counter, delta))}
+            />
+          )}
         </div>
       </div>
 

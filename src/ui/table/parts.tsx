@@ -10,6 +10,7 @@ import {
   type Choice,
   type ChoiceOption,
   type GameDef,
+  type ManualTodo,
 } from '../../engine';
 import { GameCard } from './GameCard';
 import { CounterIcon, Meeple, playerColor } from './pieces';
@@ -301,6 +302,69 @@ export function Mat({ def, name, seat, tableau, newestRound }: MatProps) {
           ))}
         </div>
       )}
+    </section>
+  );
+}
+
+interface HandPanelProps {
+  def: GameDef;
+  name: string;
+  seat: number;
+  counters: Record<string, number>;
+  /** いま出ている、手で処理する効果。 */
+  todo: readonly ManualTodo[];
+  onAdjust: (counter: string, delta: number) => void;
+}
+
+/**
+ * 文章で書いた効果のあるゲームで出す。いま出ている効果と、自分の数値を動かすボタン。
+ * サイトは文章の中身を数えないので、効果が出た本人がここで数値を動かす。
+ */
+export function HandPanel({ def, name, seat, counters, todo, onAdjust }: HandPanelProps) {
+  return (
+    <section className={`mat hand p-${playerColor(seat)}`} aria-label={`${name}が手で処理する効果`}>
+      <h2 className="mat-title">
+        <span aria-hidden="true">✋</span> 手で処理する効果
+        <span className="mat-count">{name}</span>
+      </h2>
+      {todo.length === 0 ? (
+        <p className="mat-empty">いま出ている効果はありません。</p>
+      ) : (
+        <ul className="hand-todo">
+          {todo.map((t) => (
+            <li key={`${t.cardId}/${t.text}`}>
+              <b>
+                「{def.cards.find((c) => c.id === t.cardId)?.name ?? t.cardId}」
+                {t.times > 1 && <span className="hand-times">×{t.times}</span>}
+              </b>
+              <span>{t.text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="hand-counters">
+        {def.counters.map((c) => {
+          const value = counters[c.id] ?? 0;
+          return (
+            <div className="hand-counter" key={c.id}>
+              <span className="hand-name">
+                <CounterIcon def={def} counter={c.id} size={20} />
+                {c.name}
+              </span>
+              <button type="button" className="hand-btn" aria-label={`${c.name}を1減らす`} disabled={value <= 0} onClick={() => onAdjust(c.id, -1)}>
+                −
+              </button>
+              <output className="hand-value" aria-label={`${c.name}の数`}>
+                {value}
+              </output>
+              <button type="button" className="hand-btn" aria-label={`${c.name}を1増やす`} onClick={() => onAdjust(c.id, 1)}>
+                ＋
+              </button>
+            </div>
+          );
+        })}
+      </div>
+      <p className="hand-help">文章のとおりに、自分の数値を「＋」「−」で動かしてください（サイトは文章の中身を数えません）。</p>
     </section>
   );
 }

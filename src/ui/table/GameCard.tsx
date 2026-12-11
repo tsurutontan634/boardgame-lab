@@ -8,6 +8,16 @@ function signed(n: number): string {
 
 /** 効果の「何を・どれだけ」を、トークンの絵を使って短く表す。 */
 function EffectBody({ def, action }: { def: GameDef; action: Action }) {
+  if (action.type === 'manual') {
+    return (
+      <span className="manual-text">
+        <span className="manual-mark" aria-label="各自が手で処理する効果">
+          ✋
+        </span>
+        {action.text.trim() || '（文章がまだありません）'}
+      </span>
+    );
+  }
   if (action.type === 'convert') {
     return (
       <>

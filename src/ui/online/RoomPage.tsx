@@ -3,7 +3,7 @@
 // 卓の見た目は一人回しと同じ部品（table/parts.tsx）を使う。
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { counterName, fieldOptions, getCard, type Choice, type GameDef } from '../../engine';
+import { counterName, fieldOptions, getCard, usesManual, type Choice, type GameDef } from '../../engine';
 import {
   ROOM_LIMITS,
   cleanName,
@@ -20,7 +20,7 @@ import { createTakeHome } from '../../store/library';
 import { RulesView } from '../RulesView';
 import { routeToHash } from '../route';
 import { GameCard } from '../table/GameCard';
-import { EffectRow, FieldSlot, Mat, PassSlot, PhaseStrip, Piles, RoundTrack, signed } from '../table/parts';
+import { EffectRow, FieldSlot, HandPanel, Mat, PassSlot, PhaseStrip, Piles, RoundTrack, signed } from '../table/parts';
 import { CounterIcon, Meeple, playerColor } from '../table/pieces';
 import { currentGames, saveGame } from '../useLibrary';
 import { QrCode } from './QrCode';
@@ -552,6 +552,16 @@ function TableView({ def, shared, game, you, offset, send }: TableProps) {
           ) : shown ? (
             <p className="mat-hidden">この部屋では、ゲームが終わるまで、ほかの人の場は見えません。</p>
           ) : null}
+          {mine && usesManual(def) && (shownSeat === null || shownSeat === mine.seat) && (
+            <HandPanel
+              def={def}
+              name={you.name}
+              seat={mine.seat}
+              counters={mine.counters}
+              todo={mine.todo ?? []}
+              onAdjust={(counter, delta) => send({ t: 'adjust', counter, delta })}
+            />
+          )}
         </div>
       </div>
 

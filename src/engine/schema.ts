@@ -45,6 +45,8 @@ export const LIMITS = {
   effects: 4,
   nameLength: 30,
   summaryLength: 200,
+  /** 文章で書く効果（手で処理する効果）の長さ。 */
+  manualText: 60,
 } as const;
 
 export const PALETTE: PaletteColor[] = ['red', 'blue', 'green', 'yellow', 'purple', 'orange', 'pink', 'gray'];
@@ -127,6 +129,9 @@ function action(value: unknown, what: string): Action {
       to: id(a.to, what),
       toAmount: int(a.toAmount, what),
     };
+  }
+  if (a.type === 'manual') {
+    return { type: 'manual', text: text(a.text, what, LIMITS.manualText) };
   }
   return fail(what);
 }

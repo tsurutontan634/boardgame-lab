@@ -2,7 +2,7 @@
 // ここにあるのは定義を読むだけで分かる指摘。実際に何百回も回して分かる指摘
 // （強すぎる選び方、選ばれないカードなど）は、自動プレイの側で扱う。
 
-import { revealCount, usesEffectPile } from './engine';
+import { revealCount, usesEffectPile, usesManual } from './engine';
 import { LIMITS } from './schema';
 import type { Action, Amount, GameDef, Issue } from './types';
 
@@ -67,7 +67,12 @@ export function validateDef(def: GameDef): Issue[] {
   }
 
   function checkAction(where: string, cardName: string, action: Action) {
-    if (action.type === 'gain') {
+    if (action.type === 'manual') {
+      if (action.text.trim() === '') error(where, `「${cardName}」の、文章で書く効果が空です。`);
+      if (action.text.length > LIMITS.manualText) {
+        error(where, `「${cardName}」の、文章で書く効果は${LIMITS.manualText}文字までにしてください。`);
+      }
+    } else if (action.type === 'gain') {
       checkCounter(where, action.counter);
       checkAmount(where, cardName, action.amount);
     } else {
@@ -206,8 +211,10 @@ export function validateDef(def: GameDef): Issue[] {
     }
   }
   const costCounters = new Set(def.cards.filter((c) => c.cost && c.cost.amount > 0).map((c) => c.cost!.counter));
+  // 文章で書いた効果があるゲームでは、手で数値を増やせるので、この指摘は出さない
+  const byHand = usesManual(def);
   for (const id of costCounters) {
-    if (counterIds.has(id) && !sources.has(id)) {
+    if (!byHand && counterIds.has(id) && !sources.has(id)) {
       warning('cards', `コストに使う「${counterLabel(id)}」を得る手段がありません。コストのあるカードを誰も選べません。`);
     }
   }

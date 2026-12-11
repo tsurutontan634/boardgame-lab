@@ -20,6 +20,7 @@ import {
   type ServerMessage,
 } from '../src/online/protocol';
 import {
+  adjust,
   choose,
   closeRound,
   countsOf,
@@ -274,6 +275,8 @@ export class RoomHost {
         return choose(room, ctx, memberId, message.game, message.round, message.choice);
       case 'close':
         return closeRound(room, ctx, memberId, message.game, message.round);
+      case 'adjust':
+        return adjust(room, ctx, memberId, message.counter, message.delta);
     }
   }
 

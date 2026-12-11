@@ -888,6 +888,19 @@ button.game-item {
 .slot select {
   min-width: 0;
 }
+.slot.is-wide {
+  display: flex;
+  width: 100%;
+}
+.slot.is-wide input {
+  flex: 1;
+  min-width: 0;
+}
+.manual-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
 .slot-name {
   padding: 0.0625rem 0.5rem;
   border-radius: 999px;

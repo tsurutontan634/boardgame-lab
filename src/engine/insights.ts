@@ -81,6 +81,19 @@ export function findInsights(def: GameDef, report: SimReport): Finding[] {
     });
   }
 
+  // --- 文章で書いた効果 ---
+  const manual = def.cards.filter((c) => c.copies > 0 && c.effects.some((e) => e.action.type === 'manual'));
+  if (manual.length > 0) {
+    const names = manual.slice(0, 4).map((c) => `「${c.name}」`).join('');
+    out.push({
+      level: 'note',
+      code: 'manual-effects',
+      title: '文章で書いた効果は、テストでは数えていません',
+      detail: `${names}${manual.length > 4 ? `など${manual.length}種類` : ''}には、各自が手で処理する効果があります。ボットはその効果を「何も起きない」として遊ぶので、得点やカードの強さは、実際に遊んだときと違って出ます。`,
+      hint: '効果が固まったら、部品（数値を増やす・払って得る）に置き換えると、テストで確かめられるようになります。',
+    });
+  }
+
   // --- ちゃんと終わるか ---
   const limit = report.endCodes.limit;
   if (limit > 0) {
@@ -161,6 +174,9 @@ export function findInsights(def: GameDef, report: SimReport): Finding[] {
         hint: 'コストを下げると、出番が増えます。',
       });
     }
+
+    // 文章で書いた効果は、ボットには「何も起きない」に見える。選ばれ方や強さは当てにならないので言わない
+    if (card.effects.some((e) => e.action.type === 'manual')) continue;
 
     const pick = smartPickRate(stat);
     if (pick !== null && pick < 0.05) {

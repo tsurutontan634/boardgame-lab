@@ -94,6 +94,7 @@ export function counterUses(def: GameDef, counterId: string): string[] {
   for (const card of def.cards) {
     if (card.cost?.counter === counterId) uses.push(`カード「${card.name}」のコスト`);
     const inEffect = card.effects.some(({ action }) => {
+      if (action.type === 'manual') return false;
       if (action.type === 'convert') return action.from === counterId || action.to === counterId;
       return action.counter === counterId || (action.amount.type === 'perCounter' && action.amount.counter === counterId);
     });

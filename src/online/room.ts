@@ -5,7 +5,15 @@
 // 届いたメッセージをここの関数に渡し、結果を保存して全員に配る。
 // そのぶん、テストでは部屋をそのまま動かして確かめられる。
 
-import { addPlayersInPlace, applyChoicesInPlace, createGame, isLegalChoice, usesEffectPile } from '../engine/engine';
+import {
+  addPlayersInPlace,
+  adjustCounter,
+  applyChoicesInPlace,
+  createGame,
+  isLegalChoice,
+  usesEffectPile,
+  usesManual,
+} from '../engine/engine';
 import type { Choice, GameDef, GameState } from '../engine/types';
 import {
   ROOM_LIMITS,
@@ -311,6 +319,27 @@ export function choose(
   };
 }
 
+/**
+ * 自分の数値を手で動かす（文章で書いた効果を処理するとき）。
+ * 文章で書いた効果のあるゲームでだけ使える。ゲームが終わったあとも動かせる（最後の効果を処理するため）。
+ */
+export function adjust(room: RoomState, ctx: Ctx, memberId: string, counter: string, delta: number): Outcome {
+  const member = findMember(room, memberId);
+  if (!member) return fail('先に名前を入れて部屋に入ってください。');
+  const game = room.game;
+  if (!game || member.seat === null || !game.players[member.seat]) return fail('このゲームでは、まだ席についていません。');
+  if (!usesManual(room.def)) return fail('このゲームでは、数値を手で動かせません。');
+
+  const next = adjustCounter(room.def, game, member.seat, counter, delta);
+  if (next === game) return { ok: true, broadcast: 'self', save: [] };
+  room.game = next;
+  room.lastActive = ctx.now;
+  // 人数が多い部屋では、動かすたびに全員へ送ると重い。途中は本人にだけ送り、順位表は次に進んだときにそろう。
+  // 終わったあとは最終順位が変わるので、全員に送る
+  const everyone = next.status === 'ended' || next.players.length <= ROOM_LIMITS.smallTable;
+  return { ok: true, broadcast: everyone ? 'full' : 'self', save: ['game'] };
+}
+
 function forceAdvance(room: RoomState, ctx: Ctx): void {
   room.choices = room.choices.map((c) => c ?? { type: 'pass' });
   advance(room, ctx);
@@ -519,6 +548,7 @@ export function youView(room: RoomState, memberId: string | null): You | null {
       choice: room.choices[seat] ?? null,
       rank: standing ? { rank: standing.rank, of: game.players.length } : null,
       log: game.log.filter((e) => e.player === seat).map(toLine),
+      todo: p.todo ? p.todo.map((t) => ({ ...t })) : [],
     };
   }
 

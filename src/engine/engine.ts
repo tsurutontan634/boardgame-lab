@@ -68,6 +68,11 @@ export function usesEffectPile(def: GameDef): boolean {
   return def.phases.some((p) => p.type === 'trigger');
 }
 
+/** 手で処理する効果（文章で書いた効果）のカードがあるか。あるゲームでは、各自が数値を手で動かせる。 */
+export function usesManual(def: GameDef): boolean {
+  return def.cards.some((c) => c.copies > 0 && c.effects.some((e) => e.action.type === 'manual'));
+}
+
 /** そのラウンドにめくる枚数。1ラウンド目が count で、1ラウンドごとに grow ずつ増える。 */
 export function revealCount(phase: { count: number; grow?: number; max?: number }, round: number): number {
   const wanted = phase.count + (phase.grow ?? 0) * (round - 1);
@@ -179,6 +184,7 @@ function clonePlayer(p: PlayerState): PlayerState {
     counters: { ...p.counters },
     tableau: p.tableau.map((inst) => ({ ...inst })),
     choice: p.choice ? { ...p.choice } : null,
+    ...(p.todo ? { todo: p.todo.map((t) => ({ ...t })) } : null),
   };
 }
 
@@ -316,6 +322,9 @@ function resolveInPlace(
   phase: Extract<PhaseDef, { type: 'choose' }>,
   obs?: Observer,
 ): void {
+  // 手で処理する効果の覚え書きは、選び終えたところで新しくする（ここから先に出たぶんを、次に選ぶときに見せる）
+  for (const p of s.players) if (p.todo && p.todo.length > 0) p.todo = [];
+
   // 互いの選択は影響しない：同じカードを何人が選んでも、各自が自分の場に置く。
   s.players.forEach((p, pi) => {
     const choice = p.choice!;
@@ -568,6 +577,16 @@ function applyGameEndEffects(def: GameDef, s: GameState, obs?: Observer): void {
 function finish(def: GameDef, s: GameState, code: EndCode, reason: string, obs?: Observer): void {
   applyGameEndEffects(def, s, obs);
 
+  s.status = 'ended';
+  s.awaiting = null;
+  s.endReason = reason;
+  s.endCode = code;
+  s.ranking = rankPlayers(def, s);
+  log(s, undefined, () => `ゲーム終了：${reason}`);
+}
+
+/** いまの数値で順位を付ける。同じ得点・同じ決め手なら同じ順位。 */
+function rankPlayers(def: GameDef, s: GameState): RankingEntry[] {
   const { counter, tiebreak } = def.victory;
   const order = s.players.map((p, player) => ({
     player,
@@ -582,13 +601,44 @@ function finish(def: GameDef, s: GameState, code: EndCode, reason: string, obs?:
     const tied = prev && prev.score === entry.score && prev.tiebreak === entry.tiebreak;
     ranking.push({ ...entry, rank: tied ? prev.rank : i + 1 });
   });
+  return ranking;
+}
 
-  s.status = 'ended';
-  s.awaiting = null;
-  s.endReason = reason;
-  s.endCode = code;
-  s.ranking = ranking;
-  log(s, undefined, () => `ゲーム終了：${reason}`);
+// ---------------------------------------------------------------------------
+// 手で処理する効果
+// ---------------------------------------------------------------------------
+
+/** 1回に動かせる量の上限。打ちまちがいで大きく動かないようにする。 */
+export const ADJUST_MAX = 100;
+
+/**
+ * 自分の数値を手で動かす（文章で書いた効果を処理するとき）。0より小さくはならない。
+ * ゲームが終わったあとでも動かせて、そのときは順位を付け直す。
+ * 動かせなかったときは、渡した状態をそのまま返す。
+ */
+export function adjustCounter(def: GameDef, state: GameState, player: number, counter: string, delta: number): GameState {
+  if (!state.players[player] || !def.counters.some((c) => c.id === counter)) return state;
+  if (!Number.isInteger(delta) || delta === 0 || Math.abs(delta) > ADJUST_MAX) return state;
+  const s = cloneState(state);
+  const changed = addCounter(s.players[player], counter, delta);
+  if (changed === 0) return state;
+  if (!s.quiet) {
+    // 続けて動かしたぶんは、1行にまとめる
+    const last = s.log[s.log.length - 1];
+    const merged = last?.adjust && last.player === player && last.round === s.round && last.adjust.counter === counter;
+    const total = (merged ? last.adjust!.delta : 0) + changed;
+    if (merged) s.log.pop();
+    if (total !== 0) {
+      s.log.push({
+        round: s.round,
+        player,
+        text: `手で動かした：${counterName(def, counter)} ${signed(total)}`,
+        adjust: { counter, delta: total },
+      });
+    }
+  }
+  if (s.status === 'ended') s.ranking = rankPlayers(def, s);
+  return s;
 }
 
 // ---------------------------------------------------------------------------
@@ -718,6 +768,17 @@ function applyAction(
   obs?: Observer,
 ): void {
   const p = s.players[pi];
+  if (action.type === 'manual') {
+    // サイトは数えない。本人の「やること」に足して、画面で見せる
+    if (!s.quiet) {
+      const todo = (p.todo ??= []);
+      const same = todo.find((t) => t.cardId === card.id && t.text === action.text);
+      if (same) same.times++;
+      else todo.push({ cardId: card.id, text: action.text, times: 1 });
+      s.log.push({ round: s.round, player: pi, text: `${card.name}：${action.text}（手で処理する）` });
+    }
+    return;
+  }
   if (action.type === 'gain') {
     const amount = evalAmount(p, def, action.amount);
     const changed = amount === 0 ? 0 : addCounter(p, action.counter, amount);
