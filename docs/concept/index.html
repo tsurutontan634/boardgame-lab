@@ -1,0 +1,1185 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ボードゲーム工房 構想メモ</title>
+<meta name="claude:search" content="自作ボードゲームを部品の組み合わせで設計し、テストして、仲間と遊ぶためのサイトの構想メモ。決まったことと未決のこと、全体の仕組み図、部品カタログ案、画面の流れ、作る順番を1ページにまとめた読み物。ボードゲーム制作ツール、プロトタイピング、テストプレイ基盤の企画書にあたる。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Maru+Gothic:wght@700&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* layout: one reading column (max 60rem), wide figures scroll inside their own frame.
+     the four wooden-cube colors mark the four part categories. */
+  --paper: #f2f4f7;
+  --surface: #ffffff;
+  --ink: #18202e;
+  --muted: #566176;
+  --line: #d5dae3;
+  --accent: #1d58c4;
+  --accent-soft: #e4ecfb;
+  --cube-blue: #2a6fd1;
+  --cube-red: #cf4630;
+  --cube-yellow: #c9960c;
+  --cube-green: #2c8f5e;
+  --font-display: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic", sans-serif;
+  --font-body: "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #10141b;
+    --surface: #181e28;
+    --ink: #e6eaf2;
+    --muted: #98a3b6;
+    --line: #2b3443;
+    --accent: #7aa8f5;
+    --accent-soft: #1b2a47;
+    --cube-blue: #5b98ea;
+    --cube-red: #e66d58;
+    --cube-yellow: #e3b93e;
+    --cube-green: #52b384;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #10141b;
+  --surface: #181e28;
+  --ink: #e6eaf2;
+  --muted: #98a3b6;
+  --line: #2b3443;
+  --accent: #7aa8f5;
+  --accent-soft: #1b2a47;
+  --cube-blue: #5b98ea;
+  --cube-red: #e66d58;
+  --cube-yellow: #e3b93e;
+  --cube-green: #52b384;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.85;
+}
+.page {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 3rem 1.25rem 4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 3.5rem;
+}
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; line-height: 1.4; }
+h1 { font-size: 2.25rem; }
+h2 { font-size: 1.5rem; }
+h3 { font-size: 1.0625rem; }
+p { margin: 0; max-width: 40em; }
+a { color: var(--accent); text-underline-offset: 3px; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.muted { color: var(--muted); }
+.small { font-size: 0.875rem; line-height: 1.7; }
+
+header { display: flex; flex-direction: column; gap: 0.75rem; }
+.stamp { font-size: 0.8125rem; color: var(--muted); letter-spacing: 0.06em; font-variant-numeric: tabular-nums; }
+.lead { font-size: 1.125rem; }
+
+section { display: flex; flex-direction: column; gap: 1.25rem; }
+.section-head { display: flex; flex-direction: column; gap: 0.5rem; }
+
+/* decided / open */
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1rem; }
+@media (min-width: 40rem) { .two.pair { grid-template-columns: repeat(2, 1fr); } }
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 1.25rem 1.25rem 1.375rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  min-width: 0;
+}
+.panel.is-open { background: transparent; border-style: dashed; }
+.marks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+.marks li { display: grid; grid-template-columns: 1.125rem 1fr; gap: 0.625rem; line-height: 1.65; }
+.marks li::before {
+  content: "";
+  width: 0.875rem; height: 0.875rem;
+  margin-top: 0.4em;
+  border-radius: 50%;
+  border: 2px solid var(--muted);
+}
+.marks.done li::before { background: var(--accent); border-color: var(--accent); }
+.marks b { font-weight: 700; }
+
+/* figures */
+figure { margin: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+.frame {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 1rem;
+  overflow-x: auto;
+}
+.frame svg { display: block; width: 100%; min-width: 46rem; height: auto; color: var(--ink); font-family: var(--font-body); }
+figcaption { font-size: 0.875rem; color: var(--muted); line-height: 1.7; max-width: 42em; }
+.d-box { fill: var(--surface); stroke: currentColor; stroke-width: 1.2; }
+.d-key { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; }
+.d-line { stroke: currentColor; stroke-width: 1.2; fill: none; }
+.d-dash { stroke-dasharray: 5 4; }
+.d-t { fill: currentColor; font-size: 13.5px; font-weight: 700; text-anchor: middle; }
+.d-s { fill: var(--muted); font-size: 11.5px; text-anchor: middle; }
+.d-l { fill: var(--muted); font-size: 11.5px; text-anchor: middle; }
+
+/* parts catalog */
+.catalog { display: grid; grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr)); gap: 1rem; }
+.cat { --cube: var(--muted); }
+.cat.blue { --cube: var(--cube-blue); }
+.cat.red { --cube: var(--cube-red); }
+.cat.yellow { --cube: var(--cube-yellow); }
+.cat.green { --cube: var(--cube-green); }
+.cat h3 { display: flex; align-items: center; gap: 0.625rem; }
+.cat h3::before {
+  content: "";
+  flex: none;
+  width: 0.875rem; height: 0.875rem;
+  background: var(--cube);
+  border-radius: 2px;
+  transform: rotate(8deg);
+}
+.parts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.375rem; }
+.parts li {
+  font-size: 0.875rem;
+  line-height: 1.4;
+  padding: 0.3125rem 0.625rem;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--cube);
+  border-radius: 4px;
+  background: var(--paper);
+}
+.effect {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+.slots { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: stretch; }
+.slot {
+  display: flex; flex-direction: column; gap: 0.125rem;
+  padding: 0.5rem 0.875rem;
+  border: 1.5px solid var(--accent);
+  border-radius: 6px;
+  background: var(--accent-soft);
+  min-width: 7.5rem;
+}
+.slot span { font-size: 0.75rem; color: var(--muted); line-height: 1.4; }
+.slot b { font-size: 0.9375rem; line-height: 1.5; }
+
+/* why simultaneous */
+.points { display: grid; grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr)); gap: 1rem 1.5rem; margin: 0; padding: 0; list-style: none; }
+.points li { border-top: 2px solid var(--ink); padding-top: 0.625rem; font-size: 0.9375rem; line-height: 1.7; }
+.points b { display: block; font-family: var(--font-display); font-size: 1rem; margin-bottom: 0.125rem; }
+
+/* screens */
+.screens { display: grid; grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr)); gap: 1rem; margin: 0; padding: 0; list-style: none; counter-reset: scr; }
+.screens li {
+  counter-increment: scr;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 1.125rem 1.125rem 1.25rem;
+  display: flex; flex-direction: column; gap: 0.5rem;
+  font-size: 0.9375rem; line-height: 1.7;
+  min-width: 0;
+}
+.screens li::before {
+  content: "画面 " counter(scr);
+  font-size: 0.75rem; letter-spacing: 0.08em; color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* build order */
+.steps { margin: 0; padding: 0; list-style: none; counter-reset: step; display: flex; flex-direction: column; }
+.steps li {
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: 2.5rem 1fr;
+  gap: 0 1rem;
+  padding: 1.125rem 0;
+  border-top: 1px solid var(--line);
+}
+.steps li:last-child { border-bottom: 1px solid var(--line); }
+.steps li::before {
+  content: counter(step);
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  line-height: 1.3;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.steps div { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.steps .after { font-size: 0.875rem; color: var(--muted); line-height: 1.7; }
+.done-pill.now { background: transparent; color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.done-pill {
+  display: inline-block; margin-left: 0.5rem; padding: 0.0625rem 0.5rem;
+  border-radius: 999px; background: var(--accent); color: var(--surface);
+  font-family: inherit; font-size: 0.75rem; font-weight: 700; line-height: 1.5; vertical-align: 0.1em;
+}
+
+/* status pills in tables */
+.pill {
+  display: inline-block; padding: 0.0625rem 0.5625rem; border-radius: 999px;
+  font-size: 0.75rem; font-weight: 700; line-height: 1.6; white-space: nowrap;
+}
+.pill.have { background: var(--accent); color: var(--surface); }
+.pill.add { color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.pill.ask { color: var(--muted); box-shadow: inset 0 0 0 1.5px var(--muted); }
+.pill.hard { color: var(--cube-red); box-shadow: inset 0 0 0 1.5px var(--cube-red); }
+td b { font-weight: 700; }
+table.loose tbody th { white-space: normal; min-width: 9.5rem; max-width: 17rem; }
+table.loose td:nth-child(2) { white-space: nowrap; }
+
+/* references */
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; min-width: 34rem; font-size: 0.9375rem; line-height: 1.7; }
+th, td { text-align: left; vertical-align: top; padding: 0.625rem 0.875rem 0.625rem 0; border-top: 1px solid var(--line); }
+th { font-weight: 700; white-space: nowrap; }
+thead th { border-top: 0; font-size: 0.8125rem; color: var(--muted); font-weight: 500; }
+
+footer { font-size: 0.8125rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 1.25rem; line-height: 1.8; }
+
+@media (max-width: 30rem) {
+  h1 { font-size: 1.75rem; }
+  .page { padding-top: 2rem; gap: 2.75rem; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+
+<header>
+  <div class="stamp">構想メモ v0.11 ・ 2026-12-11 時点 ・ 友達の返事をもとに、終了フラグ・次のラウンドの先見せ・小さいシートを作った。3つ目の山（特殊効果の山）は、作る前に聞きたいことがある</div>
+  <h1>ボードゲーム工房（仮称）の全体像</h1>
+  <p class="lead">部品を組み合わせて自作ボードゲームを設計し、同じ設計のままテストして、仲間と遊ぶ。内々で使う実験用のサイトです。</p>
+  <p class="muted small">相談のたびにこのページを更新します。違うと感じた箇所はそのまま伝えてください。</p>
+</header>
+
+<section aria-labelledby="h-status">
+  <div class="section-head">
+    <h2 id="h-status">いまの状態</h2>
+  </div>
+  <div class="panel">
+    <h3>いま動いているもの</h3>
+    <ul class="marks done">
+      <li><span><b>一人回し。</b>サンプルゲーム2本（「小さな村づくり」と「ふたつの山（見本）」）を、全員分を自分で操作して最後まで遊べる。フェルトの卓にカードとコマを置く、ボードゲームらしい画面。スマホでも遊べる。</span></li>
+      <li><span><b>ボットのテスト。</b>選び方のちがう3種類のボットが何百回も遊び、「強すぎるカード」「選ばれないカード」「終わらない展開」「同点の多さ」「1位と最下位の得点の差」などを文章で報告する。300ゲームなら1秒ほどで終わる。</span></li>
+      <li><span><b>ルール文と定義チェック。</b>ルールの文面はゲームの設計から自動で作る。終了条件の抜けなどは遊ぶ前に指摘する。</span></li>
+      <li><span><b>エディタ。</b>ひな形かサンプルの複製から始めて、数値・カード・1ラウンドの流れ・終わり方を画面で変えられる。カードの効果は「いつ・何を・どれだけ」の枠を選んで埋め、流れはブロックを並べ替える。変えるたびにチェックが走り、作ったゲームはそのまま一人回しとボットのテストにかけられる。カードの絵は絵文字か自分の画像。</span></li>
+      <li><span><b>ふたつの山のゲーム。</b>友達の案の型。「選ぶ山」から場に出たカードを全員が同時に選び、場のカードはまとめて「効果の山」に加わる。効果の山からめくられたカードを選んでいた人だけが効果を得る。エディタでこの型のゲームを作れて、一人回し・ボットのテスト・部屋のどれでも遊べる。下の「友達の案」に詳しく書いた。</span></li>
+      <li><span><b>紙とペンで遊ぶ（たたき台）。</b>ゲームのページから「書き込みシート」（A4に2人ぶんの小さめが基本）を印刷して配り、「進行役の画面」をスクリーンに映す。進行役が「次へ」を押すたびに山がめくられ、出たカードに印がある人のすることが画面に出る。下の「紙とペンで遊ぶ形」に詳しく書いた。</span></li>
+      <li><span><b>手で処理する効果。</b>カードの効果に、好きな文章を書ける（60文字まで）。サイトは文章を見せるだけで、効果が出た人の画面に「やること」として出る。本人が自分の数値を「＋」「−」で動かす。一人回しでも部屋でも使える。部品にない効果を、まず文章で試すためのもの。</span></li>
+      <li><span><b>終了フラグと、次のラウンドの先見せ。</b>終わり方をいくつも置けて、どれか1つでも当てはまったラウンドでゲームが終わる。「誰かの数値が目標に届いた」は5つまで置け、「選ぶ山がなくなった」も終わり方の1つにできる。場のうしろに、次のラウンドに出るカードを先に見せておくこともできる。ボットのテストは、どの終わり方で何回終わったかも報告する。</span></li>
+      <li><span><b>オンライン対戦の部屋。</b>ゲームのページから部屋を作り、部屋番号・QRコード・アドレスのどれかを伝えると、仲間が各自の端末から入れる。全員が同じ場を見て同時に選び、選び終えると自動で次のラウンドへ進む。見るだけの参加もできる。公開先のサイトでは3人で確かめた。60人が同時に入って最後まで遊べることは、手元の環境で機械の参加者を使って確かめた（公開先での大人数は、まだ試していない）。</span></li>
+      <li><span><b>合言葉の入り口。</b>サイトのどのページを開いても、先に合言葉の画面が出るようにできる。一度入った端末では30日間そのまま開ける。合言葉そのものはCloudflareの管理画面で設定する。設定するまでは、いままでどおり誰でも開ける。</span></li>
+    </ul>
+    <p class="small muted">Cloudflareへの接続は済んでいて、GitHubの boardgame-lab を更新するたびに自動で公開されます。公開先のサイトで、上の10個が実際に動くことを確かめています（合言葉は、まだ設定されていない状態です）。作ったゲームは各自のブラウザの中に保存され、ほかの人に渡すときは、ファイルに書き出すか、部屋で一緒に遊んで持ち帰ってもらいます。</p>
+  </div>
+  <div class="two">
+    <div class="panel">
+      <h3>決まったこと</h3>
+      <ul class="marks done">
+        <li><span><b>ルールはサイトが自動で処理する。</b>部品を組むと、そのルールどおりにゲームが進む。</span></li>
+        <li><span><b>土台は「全員が同時に遊べる」ゲーム。</b>1人から、サークル全員の200人規模まで（得点を伸ばすゲームなので、1人でも遊べる）。プレイヤー同士の直接のやり取りは少なくてよい。</span></li>
+        <li><span><b>デッキは全員共通。</b>各自が自分のデッキを育てる形ではない。共通の山札から公開されたカードを各自がどう選び、効果をどう発動させるかが勝負になる。</span></li>
+        <li><span><b>ラウンドの順番はゲームごとに選べる。</b>第一案は「場を公開 → 効果を処理 → 全員が一斉に選ぶ → 終了」。選んだカードは次のラウンドから効く。</span></li>
+        <li><span><b>手元の道具は問わない。</b>スマホでもパソコンでも参加できる。紙に書いて遊ぶ形も残す。</span></li>
+        <li><span><b>テストは4種類とも入れる。</b>一人回し、仲間とオンライン対戦、ボット自動プレイ、ルール矛盾チェック。</span></li>
+        <li><span><b>プログラミングしない仲間も作れる。</b>設計は画面操作だけで完結させる。</span></li>
+        <li><span><b>作る順番は提案どおり。</b>核と一人回し、自動テスト、エディタ、オンライン対戦の順。</span></li>
+        <li><span><b>GitHubの boardgame-lab に置き、Cloudflareへ自動公開する。</b></span></li>
+        <li><span><b>同じカードを何人でも選べる。</b>早い者勝ちではない。選んだ人それぞれが、そのカードを自分の場に置く。</span></li>
+        <li><span><b>遊ぶ画面とテストの画面は、見て分かることを優先する。</b>ボードゲームらしい見た目にする。カードの絵は、あとから自作の画像に差し替えられる作りにしてある。</span></li>
+        <li><span><b>作ったゲームの保存先は、まず自分のブラウザ。</b>仲間には、部屋で一緒に遊んだときに持ち帰ってもらう。部屋にいる人は、そのゲームの設計を自分の一覧に複製できる。</span></li>
+        <li><span><b>順位は上位のグループが分かればよい。</b>大人数では同点が出やすい。同点の決め方は、あとから調整する（いまも「同点のときに比べる数値」を1つ決められる）。ボットのテストでも、同点の多さは注意ではなくメモとして伝える。</span></li>
+        <li><span><b>内々の守り方は合言葉。</b>仲間に合言葉を伝えて入ってもらう。メールアドレスの登録はいらない。</span></li>
+        <li><span><b>大人数は「進行役の画面と各自の手元」で進める。</b>まずこの形で作り、遊んでみて合わなければ直す。</span></li>
+        <li><span><b>締め切り方と途中参加は、部屋ごとに選ぶ。</b>部屋を作るときに、進行役が締め切るか制限時間で締め切るか、途中から来た人を入れるかを決める。友達のゲームでは、途中参加はいまは考えない（遊ぶ時間が30分を超えるようなら考える）。</span></li>
+        <li><span><b>ゲーム中に見える範囲は、ゲームの設計が最初の値を持ち、部屋ごとに変えられる。</b>「ぜんぶ見える」「得点だけ見える」「最後まで見えない」の3つ。エディタの「ゲームの基本」で決めた値が、部屋を作る画面に最初から入っている。その場で変えてもよい。</span></li>
+        <li><span><b>友達の案は、山がふたつ。</b>1つ目は選ぶための山、2つ目は効果が出る山。場に出たカードは、選ばれても選ばれなくても2つ目の山に加わるので、2つ目の山はだんだん厚くなる。</span></li>
+        <li><span><b>選ぶのにお金は、なるべく使わない。</b>見本は全部のカードを無料にした。付けたくなったら、カードごとにコストを付けられる。</span></li>
+        <li><span><b>片づけ（クリーンナップ）の中身。</b>場のカードと、効果の山から出ていたカードを、全部まとめて効果の山の捨て札に置く。そのあと新しくめくる。</span></li>
+        <li><span><b>終わり方は「終了フラグ」。</b>フラグが3つあり、誰かがどれか1つを達成したら、そこでゲームが終わる。「選ぶ山がなくなった」もフラグの1つ。得点がいちばん多い人の勝ち。</span></li>
+        <li><span><b>場に出すのは3枚で固定。</b>次のラウンドに出る3枚も、先に見せておく。前の3枚はこのラウンドに選べて、うしろの3枚は次のラウンドに選べる。</span></li>
+        <li><span><b>進行役は、いなくてもよい。</b>全員が選び終えたら、自動で先へ進む。部屋（オンライン）は、いまもそう動く。紙で遊ぶときの進め方は、これから決める。</span></li>
+        <li><span><b>シートは、A4より小さく。</b>内容が多いと遊ぶのが大変なので、A4に2人ぶんを基本にした。</span></li>
+        <li><span><b>得点に幅が出るゲームにしたい。</b>ボットのテストが、1位と最下位の差を毎回報告する。差がつきにくいときは、広げ方のヒントを出す。</span></li>
+        <li><span><b>紙が土台。</b>全員が紙とペンでも遊べるようにする。スマホやパソコンは、使うと便利になるもの、という位置づけ。紙の人の得点は自己申告でよい。シートは印刷して配る。</span></li>
+        <li><span><b>同じカードを何度も選んだ人は、自分が選んだ回数まで。</b>「畑」を2回選んだ人は、畑が同時に2枚出れば2回ぶん、1枚だけなら1回ぶん。1回しか選んでいない人は、2枚出ても1回ぶん。見本はこの数え方。ほかの2通りも、ブロックで選べるまま残してある。</span></li>
+        <li><span><b>進める順番。</b>友達の案の部品（できた）→ 紙で遊ぶための進行役の画面と印刷シート（たたき台ができた）→ 手で処理する効果（できた）→ 終了フラグ・先見せ・小さいシート（できた）。次は、3つ目の山（特殊効果の山）。作る前に、下の質問に答えてもらう。</span></li>
+      </ul>
+    </div>
+    <div class="panel is-open">
+      <h3>まだ決めていないこと</h3>
+      <ul class="marks">
+        <li><span><b>3つの終了フラグの中身。</b>見本には仮に「得点が50以上」「コインが20以上」「選ぶ山がなくなった」を置いた。本当は何にするか。</span></li>
+        <li><span><b>3つ目の山（特殊効果の山）の細かいところ。</b>特殊効果は誰に効くのか、選ばれなかったカードはどうなるのか、など。下の「友達の返事と、その対応」に質問を書いた。</span></li>
+        <li><span><b>紙で、進行役なしで進める方法。</b>画面は「全員が選び終えた」ことを知らないので、タイマーで進めるか、だれかが押すか。</span></li>
+        <li><span><b>見本の数字。</b>カードの効果の量や枚数は、どれも仮に置いたもの。遊んでみて変える。</span></li>
+        <li><span><b>シートの中身。</b>各自の紙に何を載せるか。大きさは小さめに決まった。記録欄の形や、足すもの・削るものは、たたき台を見ながら相談したい。下の「紙とペンで遊ぶ形」に聞きたいことを書いた。</span></li>
+        <li><span><b>「自分のシートを達成したら終わり」という終わり方。</b>シートの形が決まってから作る。</span></li>
+        <li><span><b>みんなで使う共有の棚。</b>いまは、ファイルで渡すか、部屋から持ち帰る。サイトの中に仲間のゲームが並ぶ場所を作るか、誰が編集できるかは、必要になってから決める。</span></li>
+                <li><span><b>ゲームのテーマ。</b>世界観やカードの題材。仕組みが固まってからでよい。</span></li>
+        <li><span><b>サイトの名前。</b>「ボードゲーム工房」は仮の呼び名。</span></li>
+        <li><span><b>AIの機能。</b>文章のルールから設計を起こす機能などは、いまは入れない前提。</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="h-reply">
+  <div class="section-head">
+    <h2 id="h-reply">友達の返事と、その対応</h2>
+    <p>このメモにもらった返事を、1つずつ見て対応しました。<b>はっきり決まっていたものは作り、作り方が何通りもあるものは、作る前に質問にしました。</b>読みちがいや抜けがあったら教えてください。</p>
+  </div>
+  <div class="table-wrap">
+    <table class="loose">
+      <thead>
+        <tr><th>もらった意見</th><th>状態</th><th>どうしたか</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th>得点を伸ばすゲームなので、1人でも遊べるはず</th>
+          <td><span class="pill have">できた</span></td>
+          <td>見本を「1人以上」にした。一人回しも部屋も、1人で始められる。ボットに1人で300回遊ばせると、7〜12ラウンドで終わった</td>
+        </tr>
+        <tr>
+          <th>同点は、あとから調整できる（同点の中で〇〇をいちばん多く取った人、など）</th>
+          <td><span class="pill add">もうある</span></td>
+          <td>「同点のときに比べる数値」を1つ決められる（見本はコイン）。数値ではなく「あるカードを選んだ回数」などで比べたくなったら、そのとき足す</td>
+        </tr>
+        <tr>
+          <th>途中参加は、いまは考えなくてよい</th>
+          <td><span class="pill ask">そのまま</span></td>
+          <td>部屋の設定として前からあるので、残してある（入れる・入れないを部屋ごとに選ぶ）。これ以上は作り込まない</td>
+        </tr>
+        <tr>
+          <th>終わり方は、3つの終了フラグのどれかを誰かが達成した時点で終わる形に</th>
+          <td><span class="pill have">できた</span></td>
+          <td>終わり方をいくつも置けるようにした。<b>どれか1つでも当てはまったら終わる。</b>見本には仮に3つ置いた。中身と、終わるタイミングは下の質問1〜3</td>
+        </tr>
+        <tr>
+          <th>選ぶ山がなくなる、も終了フラグの1つに</th>
+          <td><span class="pill have">できた</span></td>
+          <td>次のラウンドに出す3枚が足りなくなったら、そのラウンドの終わりにゲームが終わる。見本は36枚なので、長くても12ラウンド</td>
+        </tr>
+        <tr>
+          <th>場に出すのは3枚で固定。次のラウンドの3枚も先に公開する</th>
+          <td><span class="pill have">できた</span></td>
+          <td>「場を公開する」に<b>「次のラウンドに出るカードも、先に見せておく」</b>を足した。場のうしろに「いまは選べません」と付けて並ぶ。次のラウンドになると、そのまま場に出る</td>
+        </tr>
+        <tr>
+          <th>進行役はいなくてもよい。全員が選び終えたら勝手に進めばよい</th>
+          <td><span class="pill add">一部</span></td>
+          <td>部屋（オンライン）は、全員が選び終えると自動で次へ進む。<b>紙で遊ぶとき</b>は、画面が「全員が選び終えた」ことを知らないので、進め方を下の質問10で聞きたい</td>
+        </tr>
+        <tr>
+          <th>シートは、A4より小さくしたい</th>
+          <td><span class="pill have">できた</span></td>
+          <td>A4に2人ぶん（まんなかで切って配る）を基本にした。大きめ（A4に1人ぶん）も選べる。ルールは別の1枚にまとめた</td>
+        </tr>
+        <tr>
+          <th>「自由度を上げる方向」の欄が分かりにくい</th>
+          <td><span class="pill have">直した</span></td>
+          <td>あの欄は友達のゲームの話ではなく、このサイトでいろいろなゲームを作れるようにする話。そう分かるように書き直し、できているものと、まだのものを分けた</td>
+        </tr>
+        <tr>
+          <th>あまり優劣のないカードを準備したい</th>
+          <td><span class="pill add">もうある</span></td>
+          <td>ボットのテストが、カードごとに「ほとんど選ばれない」「強すぎるかもしれない」「持っている人がよく勝っている」を報告する。カードを入れたら、テストを回しながら数字を直していける。いまの見本は、どのカードにも出番があった</td>
+        </tr>
+        <tr>
+          <th>3つ目の山を足す：特殊効果だけの山から、毎ラウンド1枚オープン。場のカードか特殊効果か、どちらか1つを選ぶ</th>
+          <td><span class="pill ask">質問中</span></td>
+          <td>まだ作っていない。作り方が何通りもあるので、下の質問4〜7に答えてもらってから作る</td>
+        </tr>
+        <tr>
+          <th>ほかの人の状況で変わる効果は、厳選すれば問題ない（最初に選んだ人だけ2倍、特別な枠のカードは特殊アイテムを持つ人だけ選べる）</th>
+          <td><span class="pill ask">質問中</span></td>
+          <td>入れる方向で考える。紙だと「誰が最初か」を画面が知らないので、決め方を下の質問8・9で聞きたい</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="panel">
+    <h3>3つ目の山（特殊効果の山）の、いまの理解</h3>
+    <ul class="marks">
+      <li><span><b>山が3つになる。</b>選ぶ山、効果の山、そして特殊効果だけが書かれたカードの山。</span></li>
+      <li><span><b>毎ラウンド、特殊効果の山から1枚だけ表にする。</b></span></li>
+      <li><span><b>各自が毎ラウンド選べるのは、どちらか1つ。</b>場の3枚から1枚を選ぶか、特殊効果を選ぶか。</span></li>
+      <li><span><b>特殊効果の例。</b>「毎ターンオープンする枚数が1枚多くなる」「〇〇が場にあるとき、もう1つ選べる」。</span></li>
+    </ul>
+    <p class="small muted">ここまでは合っていますか。ちがっていたら、そこから直します。</p>
+  </div>
+  <div class="panel is-open">
+    <h3>聞きたいこと（番号で答えてもらえれば大丈夫です）</h3>
+    <ul class="marks">
+      <li><span><b>1. 3つの終了フラグの中身。</b>見本は仮に「得点が50以上」「コインが20以上」「選ぶ山がなくなった」。本当は何にしたいか。</span></li>
+      <li><span><b>2. フラグの種類。</b>いま置けるのは「数値が目標に届いた」「選ぶ山がなくなった」「決めたラウンド数を終えた」。ほかの種類が要るか。たとえば「同じカードを◯回選んだ」「◯種類のカードを選んだ」「シートの目標を達成した」。</span></li>
+      <li><span><b>3. 終わるタイミング。</b>いまは、誰かがフラグを達成したラウンドを最後まで進めてから終わる（全員が同じ回数だけ選べる）。達成した瞬間に止めるほうがよいか。</span></li>
+      <li><span><b>4. 特殊効果は、誰に、いつまで効くか。</b>選んだ人だけか、全員か。一度選ぶとゲームの最後までずっと効くのか、1回きりか。</span></li>
+      <li><span><b>5. 「オープンする枚数が1枚多くなる」は、どの山の話か。</b>選ぶ場（3枚が4枚になる）か、効果の山からめくる枚数か。選んだ人だけが1枚多く見られる、という意味か。</span></li>
+      <li><span><b>6. 特殊効果のカードの扱い。</b>同じラウンドに何人も同じ特殊効果を選べるか。誰にも選ばれなかったカードはどうなるか（捨てる、残す、山にもどす）。特殊効果の山がなくなったらどうするか。何枚くらいを考えているか。</span></li>
+      <li><span><b>7. 「〇〇が場にあるとき、もう1つ選べる」の中身。</b>もう1つは、同じ場からもう1枚か。同じカードを2回選んでもよいか。</span></li>
+      <li><span><b>8. 「最初に選んだ人だけ効果が2倍」の、最初の決め方。</b>そのラウンドでいちばん早く選んだ人（オンラインなら押した順、紙なら手を挙げた順）か、ゲーム全体でそのカードを最初に選んだ人か。</span></li>
+      <li><span><b>9. 「余分に1枚オープンして別の枠で囲う。選べるのは特殊アイテムを手に入れた人だけ」の中身。</b>余分の1枚は、効果の山からか、選ぶ山からか。特殊アイテムを持つ人は、ふつうの1枚に加えてそれも選べるのか、どちらか1つか。</span></li>
+      <li><span><b>10. 紙で、進行役なしで進める方法。</b>(a) タイマーが切れたら画面が自動で次へ進む、(b) だれか1人が「次へ」を押す、(c) タイマーで進むが、早く押してもよい。どれがよいか。</span></li>
+      <li><span><b>11. シート。</b>特殊効果を書きとめる欄が要るか。記録欄は、いまの「ラウンドごとに1行ずつ書く表」でよいか、もっと軽くしたいか。</span></li>
+    </ul>
+  </div>
+</section>
+
+<section aria-labelledby="h-friend">
+  <div class="section-head">
+    <h2 id="h-friend">友達の案：ふたつの山のゲーム</h2>
+    <p>もらった答えをもとに、<b>作れるようにしました。</b>見本のゲーム「ふたつの山（見本）」が入っていて、複製すればカードや数字を自由に変えられます。返事をもらって、見本は「1人から・場は3枚で次の3枚を先見せ・終わり方は3つ」に作り直しました。</p>
+  </div>
+  <figure>
+    <div class="frame">
+      <svg viewBox="0 0 1000 214" role="img" aria-label="ふたつの山のゲームの1ラウンド。1：効果の山からラウンドの数だけめくり、めくられたカードを選んでいた人だけが効果を得る。2：選ぶ山から場に3枚出し、次のラウンドの3枚も先に見せる。3：全員が同時に場から1枚選ぶ。4：場のカードと効果の山から出ていたカードを、すべて効果の山の捨て札に置く。次のラウンドでは、効果の山からめくる枚数が1枚増える。">
+        <defs>
+          <marker id="arr-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+        </defs>
+        <rect class="d-key" x="20" y="24" width="216" height="76" rx="6"/>
+        <text class="d-t" x="128" y="50">① 効果の山をめくる</text>
+        <text class="d-s" x="128" y="70">ラウンドの数と同じ枚数</text>
+        <text class="d-s" x="128" y="87">選んでいた人だけ効果を得る</text>
+
+        <rect class="d-box" x="268" y="24" width="216" height="76" rx="6"/>
+        <text class="d-t" x="376" y="50">② 場を公開する</text>
+        <text class="d-s" x="376" y="70">選ぶ山から場に出す</text>
+        <text class="d-s" x="376" y="87">3枚。次の3枚も先に見せる</text>
+
+        <rect class="d-box" x="516" y="24" width="216" height="76" rx="6"/>
+        <text class="d-t" x="624" y="50">③ 全員が同時に選ぶ</text>
+        <text class="d-s" x="624" y="70">場から1枚。カードは取らず、</text>
+        <text class="d-s" x="624" y="87">「選んだ」という印が残る</text>
+
+        <rect class="d-box" x="764" y="24" width="216" height="76" rx="6"/>
+        <text class="d-t" x="872" y="50">④ 場を片づける</text>
+        <text class="d-s" x="872" y="70">場のカードも、①で出たカードも</text>
+        <text class="d-s" x="872" y="87">全部、効果の山の捨て札へ</text>
+
+        <line class="d-line" x1="236" y1="62" x2="266" y2="62" marker-end="url(#arr-f)"/>
+        <line class="d-line" x1="484" y1="62" x2="514" y2="62" marker-end="url(#arr-f)"/>
+        <line class="d-line" x1="732" y1="62" x2="762" y2="62" marker-end="url(#arr-f)"/>
+
+        <path class="d-line d-dash" d="M872,100 V150 H128 V103" marker-end="url(#arr-f)"/>
+        <text class="d-l" x="500" y="142">次のラウンドへ（効果の山からめくる枚数が1枚増える）</text>
+        <text class="d-l" x="500" y="186">効果の山がなくなったら、効果の山の捨て札を切り直して、新しい効果の山にする。</text>
+      </svg>
+    </div>
+    <figcaption>1ラウンドの流れ。4つのブロックは、エディタで順番を入れ替えたり外したりできる。</figcaption>
+  </figure>
+  <figure>
+    <div class="frame">
+      <svg viewBox="0 0 1000 190" role="img" aria-label="カードの動き。選ぶ山から場に出る。場のカードは片づけるときに効果の山の捨て札へ行く。効果の山がなくなると、捨て札を切り直して効果の山になる。効果の山からめくられたカードは、選んでいた人に効果を出したあと、また効果の山の捨て札へもどる。">
+        <defs>
+          <marker id="arr-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+        </defs>
+        <rect class="d-box" x="20" y="34" width="150" height="62" rx="6"/>
+        <text class="d-t" x="95" y="60">選ぶ山</text>
+        <text class="d-s" x="95" y="80">はじめは全部ここ</text>
+
+        <rect class="d-box" x="222" y="34" width="150" height="62" rx="6"/>
+        <text class="d-t" x="297" y="60">場</text>
+        <text class="d-s" x="297" y="80">ここから選ぶ</text>
+
+        <rect class="d-key" x="424" y="34" width="176" height="62" rx="6"/>
+        <text class="d-t" x="512" y="60">効果の山の捨て札</text>
+        <text class="d-s" x="512" y="80">毎ラウンド増えていく</text>
+
+        <rect class="d-key" x="652" y="34" width="150" height="62" rx="6"/>
+        <text class="d-t" x="727" y="60">効果の山</text>
+        <text class="d-s" x="727" y="80">はじめは空</text>
+
+        <rect class="d-box" x="854" y="34" width="126" height="62" rx="6"/>
+        <text class="d-t" x="917" y="60">出たカード</text>
+        <text class="d-s" x="917" y="80">選んだ人に効果</text>
+
+        <line class="d-line" x1="170" y1="65" x2="220" y2="65" marker-end="url(#arr-g)"/>
+        <line class="d-line" x1="372" y1="65" x2="422" y2="65" marker-end="url(#arr-g)"/>
+        <line class="d-line" x1="600" y1="65" x2="650" y2="65" marker-end="url(#arr-g)"/>
+        <line class="d-line" x1="802" y1="65" x2="852" y2="65" marker-end="url(#arr-g)"/>
+        <text class="d-l" x="195" y="24">出す</text>
+        <text class="d-l" x="397" y="24">片づける</text>
+        <text class="d-l" x="626" y="24">切り直す</text>
+        <text class="d-l" x="828" y="24">めくる</text>
+
+        <path class="d-line d-dash" d="M917,96 V140 H512 V99" marker-end="url(#arr-g)"/>
+        <text class="d-l" x="714" y="158">片づける（効果を出したカードも、また山を回る）</text>
+      </svg>
+    </div>
+    <figcaption>カードの動き。選ぶ山のカードは、場を通って効果の山のほうへ移っていく。だから遊ぶほど効果の山が厚くなり、めくる枚数も増えるので、後半ほど得るものがふくらむ。</figcaption>
+  </figure>
+  <div class="table-wrap">
+    <table class="loose">
+      <thead>
+        <tr><th>案に出てくるもの</th><th>いまの状態</th><th>このサイトでの形</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th>選ぶ山と、効果が出る山のふたつ</th>
+          <td><span class="pill have">できた</span></td>
+          <td>流れに<b>「効果の山をめくる」ブロック</b>を置くと、ふたつの山のゲームになる。遊ぶ画面には「選ぶ山」「効果の山」「効果の捨て札」の3つが並ぶ</td>
+        </tr>
+        <tr>
+          <th>出たとき、選んでいた人だけ効果を得る</th>
+          <td><span class="pill have">できた</span></td>
+          <td>カードの効果の「いつ」に<b>「効果の山から出たとき」</b>を足した。遊ぶ画面では、出たカードごとに「あなたに効果」「選んでいない」と出る</td>
+        </tr>
+        <tr>
+          <th>めくる枚数がだんだん増える</th>
+          <td><span class="pill have">できた</span></td>
+          <td>最初の枚数、1ラウンドごとに増やす枚数、上限を決められる。場に出す枚数のほうも同じように増やせる</td>
+        </tr>
+        <tr>
+          <th>場のカードを全部、効果の山へ</th>
+          <td><span class="pill have">できた</span></td>
+          <td><b>「場を片づける」ブロック</b>。流れの好きな位置に置ける</td>
+        </tr>
+        <tr>
+          <th>同じカードを何度も選んだとき</th>
+          <td><span class="pill have">決まった</span></td>
+          <td><b>自分が選んだ回数まで</b>。2回選んだ人は、2枚出れば2回ぶん、1枚なら1回ぶん。ほかの数え方もブロックで選べる</td>
+        </tr>
+        <tr>
+          <th>お金はなるべく使わない</th>
+          <td><span class="pill have">できた</span></td>
+          <td>コストなしのカードだけで作れる。見本は全部無料</td>
+        </tr>
+        <tr>
+          <th>得点に幅を出したい</th>
+          <td><span class="pill have">できた</span></td>
+          <td>ボットのテストが、1位と最下位の差を報告する。見本を4人で300回遊ばせると、1位は平均62点前後、最下位は平均23点前後だった（でたらめに選ぶボットも混ざった数字）</td>
+        </tr>
+        <tr>
+          <th>終了フラグ（どれか1つで終わる）</th>
+          <td><span class="pill have">できた</span></td>
+          <td>「誰かの数値が目標に届いた」を5つまで、「選ぶ山がなくなった」、「決めたラウンド数」を組み合わせられる。見本を4人で300回遊ばせると、得点50で終わったのが78%、コイン20が21%、選ぶ山がなくなったのが1%だった</td>
+        </tr>
+        <tr>
+          <th>場は3枚。次のラウンドの3枚も先に見せる</th>
+          <td><span class="pill have">できた</span></td>
+          <td>場のうしろに「次のラウンドに出るカード」が並ぶ。一人回し・部屋・紙の進行役の画面のどれにも出る</td>
+        </tr>
+        <tr>
+          <th>1人でも遊べる</th>
+          <td><span class="pill have">できた</span></td>
+          <td>見本は1人以上。人数の上限はない</td>
+        </tr>
+        <tr>
+          <th>特殊効果の山（3つ目の山）</th>
+          <td><span class="pill ask">質問中</span></td>
+          <td>上の「友達の返事と、その対応」の質問4〜7に答えてもらってから作る</td>
+        </tr>
+        <tr>
+          <th>「自分のシートを達成したら終わり」</th>
+          <td><span class="pill ask">まだ</span></td>
+          <td>終了フラグの種類として足せる。要るかどうかは質問2</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="small muted">部品として足したので、この型のゲームもそのままボットのテストにかけられます。見本の終わり方の数字（50と20）は仮のものです。選ぶ山がなくなっても続ける設定にしたゲームでは、場にカードが出なくなったラウンドは、全員がパスしたものとして自動で進みます（効果の山だけが回り続ける）。</p>
+  <p class="small muted">前に聞いた2つ（場に出す枚数、選ぶ山がなくなったあと）は、「3枚で固定」「なくなったら終わり」と答えをもらったので、そのとおりに作りました。</p>
+</section>
+
+<section aria-labelledby="h-custom">
+  <div class="section-head">
+    <h2 id="h-custom">自由度を上げる方向</h2>
+    <p>ここは友達のゲームそのものの話ではなく、<b>このサイトで、いろいろなゲームを作れるようにする</b>ための話です。作りたいゲームが出てくるたびに、それに必要な部品を足していきます。①の一覧は「部品の候補」で、（できた）と書いたもの以外は、まだ作っていません。友達の案に出てきたものは（質問中）と書きました。</p>
+  </div>
+  <div class="two pair">
+    <div class="panel cat blue">
+      <h3>① 部品を増やす</h3>
+      <p class="small">選べる枠の種類を増やす。サイトが自動で処理するので、ボットのテストも矛盾チェックもそのまま効く。</p>
+      <ul class="parts">
+        <li>いつ：効果の山から出たとき（できた）</li>
+        <li>いつ：○ラウンドごと</li>
+        <li>何を：めくる枚数を1枚増やす（質問中）</li>
+        <li>何を：もう1つ選べる（質問中）</li>
+        <li>何を：最初に選んだ人だけ2倍（質問中）</li>
+        <li>何を：もし〜なら</li>
+        <li>どれだけ：ラウンドの数ぶん</li>
+        <li>どれだけ：印の数ぶん</li>
+        <li>進行：めくる枚数が増える（できた）</li>
+        <li>進行：効果の山をめくる（できた）</li>
+        <li>進行：場を片づける（できた）</li>
+        <li>進行：次のラウンドのカードを先に見せる（できた）</li>
+        <li>進行：特殊効果の山（質問中）</li>
+        <li>進行：2つまで選ぶ</li>
+        <li>進行：数値を元に戻す</li>
+        <li>終わり：終了フラグをいくつも置く（できた）</li>
+        <li>終わり：選ぶ山がなくなったら（できた）</li>
+        <li>終わり：山札が○周したら</li>
+        <li>勝ち：数値の合計で比べる</li>
+      </ul>
+    </div>
+    <div class="panel cat red">
+      <h3>② 手で処理する効果<span class="done-pill">できた</span></h3>
+      <p class="small">カードに好きな文章を書ける。カードの編集で「何を」に「文章で書く」を選ぶ。サイトは文章を見せるだけで、効果が出た人が自分の数値を「＋」「−」で動かす（紙なら自分で書く）。「いつ」は、ほかの効果と同じように選べる。</p>
+      <p class="small">何でも書けるかわりに、ボットのテストはこの効果を数えない（報告にそう書く）。得点は本人が動かすので、自己申告と同じ扱い。試作の最初の段階や、紙で遊ぶゲームに向く。</p>
+    </div>
+    <div class="panel cat yellow">
+      <h3>③ 個人シートを設計できる</h3>
+      <p class="small">まだ作っていない（いまのシートは、設計からサイトが自動で作る）。各自の手元に置くシートを部品で組む。チェック欄、マス目のトラック、ラウンドごとの記録欄など。画面にも紙にも同じ形で出す。</p>
+      <p class="small">紙とペンで遊ぶ形の土台になる（次の節）。</p>
+    </div>
+    <div class="panel cat green">
+      <h3>見た目（いまもできる）</h3>
+      <p class="small">カードの絵と帯の色、数値の名前と形（コイン・星・ハートなど）。足すなら、卓の色やテーマ、カードの裏面の柄。</p>
+    </div>
+  </div>
+  <p class="small muted">①と②は両立できます。1つのゲームの中に「自動で処理するカード」と「手で処理するカード」を混ぜられるので、まず文章で試して、固まった効果から部品に置き換えていけます。</p>
+</section>
+
+<section aria-labelledby="h-paper">
+  <div class="section-head">
+    <h2 id="h-paper">紙とペンで遊ぶ形（たたき台ができた）</h2>
+    <p>紙を土台にする、と決まりました。<b>サイトは「全員に共通のこと」を進め、紙は「自分だけのこと」を書く</b>、という分け方です。ふたつの山のゲームは、共通の山からめくって各自は印と数値を書くだけなので、この形によく合います。下の段階1（全員が紙）のための「進行役の画面」と「書き込みシート」を、まずたたき台として作りました。シートに何を載せるかは、これを見ながら決めていきます。</p>
+  </div>
+  <figure>
+    <div class="frame">
+      <svg viewBox="0 0 1000 330" role="img" aria-label="左は進行役の画面。いまのラウンド、公開されたカード、いま出る効果、残り時間を映す。右は各自の紙のシート。カードごとの印の欄、ラウンドごとに選んだカードと数値を書く記録欄、最後の得点の欄がある。">
+        <!-- 進行役の画面 -->
+        <rect class="d-key" x="20" y="20" width="440" height="270" rx="8"/>
+        <text class="d-t" x="240" y="48">進行役の画面（スクリーンに映す）</text>
+        <text class="d-s" x="240" y="74">ラウンド 3 ・ 3枚めくる ・ のこり 45秒</text>
+        <rect class="d-box" x="52" y="92" width="112" height="90" rx="6"/>
+        <text class="d-t" x="108" y="132">畑</text>
+        <text class="d-s" x="108" y="158">コイン +1</text>
+        <rect class="d-box" x="184" y="92" width="112" height="90" rx="6"/>
+        <text class="d-t" x="240" y="132">市場</text>
+        <text class="d-s" x="240" y="158">コイン +2</text>
+        <rect class="d-box" x="316" y="92" width="112" height="90" rx="6"/>
+        <text class="d-t" x="372" y="132">畑</text>
+        <text class="d-s" x="372" y="158">コイン +1</text>
+        <text class="d-t" x="240" y="216">いま出る効果</text>
+        <text class="d-s" x="240" y="238">畑に印がある人：コイン +1（2枚出た。印の数まで）</text>
+        <text class="d-s" x="240" y="258">市場に印がある人：コイン +2</text>
+        <text class="d-l" x="240" y="312">サイトの担当：めくる、効果を読み上げる、時間を計る</text>
+
+        <!-- 個人シート -->
+        <rect class="d-box" x="540" y="20" width="440" height="270" rx="8"/>
+        <text class="d-t" x="760" y="48">各自のシート（印刷して配る）</text>
+        <text class="d-s" x="610" y="80" style="text-anchor:start">カード</text>
+        <text class="d-s" x="760" y="80" style="text-anchor:start">選んだら印</text>
+        <text class="d-s" x="870" y="80" style="text-anchor:start">出たとき</text>
+        <line class="d-line" x1="566" y1="88" x2="954" y2="88"/>
+        <text class="d-t" x="610" y="110" style="text-anchor:start">畑</text>
+        <rect class="d-box" x="760" y="97" width="16" height="16" rx="2"/><path class="d-line" d="M763,105 l4,5 l7,-10"/>
+        <rect class="d-box" x="782" y="97" width="16" height="16" rx="2"/>
+        <rect class="d-box" x="804" y="97" width="16" height="16" rx="2"/>
+        <text class="d-s" x="870" y="110" style="text-anchor:start">コイン +1</text>
+        <text class="d-t" x="610" y="136" style="text-anchor:start">市場</text>
+        <rect class="d-box" x="760" y="123" width="16" height="16" rx="2"/><path class="d-line" d="M763,131 l4,5 l7,-10"/>
+        <rect class="d-box" x="782" y="123" width="16" height="16" rx="2"/><path class="d-line" d="M785,131 l4,5 l7,-10"/>
+        <rect class="d-box" x="804" y="123" width="16" height="16" rx="2"/>
+        <text class="d-s" x="870" y="136" style="text-anchor:start">コイン +2</text>
+        <text class="d-t" x="610" y="162" style="text-anchor:start">金庫</text>
+        <rect class="d-box" x="760" y="149" width="16" height="16" rx="2"/>
+        <rect class="d-box" x="782" y="149" width="16" height="16" rx="2"/>
+        <rect class="d-box" x="804" y="149" width="16" height="16" rx="2"/>
+        <text class="d-s" x="870" y="162" style="text-anchor:start">終了時に得点</text>
+        <line class="d-line" x1="566" y1="180" x2="954" y2="180"/>
+        <text class="d-s" x="566" y="226" style="text-anchor:start">ラウンドの記録</text>
+        <g>
+          <rect class="d-box" x="690" y="188" width="30" height="20" rx="2"/><rect class="d-box" x="720" y="188" width="130" height="20" rx="2"/><rect class="d-box" x="850" y="188" width="52" height="20" rx="2"/><rect class="d-box" x="902" y="188" width="52" height="20" rx="2"/>
+          <rect class="d-box" x="690" y="208" width="30" height="20" rx="2"/><rect class="d-box" x="720" y="208" width="130" height="20" rx="2"/><rect class="d-box" x="850" y="208" width="52" height="20" rx="2"/><rect class="d-box" x="902" y="208" width="52" height="20" rx="2"/>
+          <rect class="d-box" x="690" y="228" width="30" height="20" rx="2"/><rect class="d-box" x="720" y="228" width="130" height="20" rx="2"/><rect class="d-box" x="850" y="228" width="52" height="20" rx="2"/><rect class="d-box" x="902" y="228" width="52" height="20" rx="2"/>
+        </g>
+        <text class="d-s" x="705" y="203">回</text>
+        <text class="d-s" x="785" y="203">選んだカード</text>
+        <text class="d-s" x="876" y="203">コイン</text>
+        <text class="d-s" x="928" y="203">得点</text>
+        <text class="d-s" x="705" y="223">1</text>
+        <text class="d-s" x="785" y="223">畑</text>
+        <text class="d-s" x="876" y="223">0</text>
+        <text class="d-s" x="928" y="223">0</text>
+        <text class="d-s" x="705" y="243">2</text>
+        <text class="d-s" x="785" y="243">市場</text>
+        <text class="d-s" x="876" y="243">1</text>
+        <text class="d-s" x="928" y="243">0</text>
+        <text class="d-s" x="850" y="274" style="text-anchor:end">最後の得点</text>
+        <rect class="d-box" x="862" y="257" width="92" height="26" rx="2"/>
+        <text class="d-l" x="760" y="312">紙の担当：自分の印、自分の数値、自分の得点</text>
+      </svg>
+    </div>
+    <figcaption>紙で遊ぶときの形（図は簡略にしたもの。実物はサイトのゲームのページ「紙とペンで遊ぶ」から開ける）。シートは、ゲームの設計（カードの一覧と数値）からサイトが自動で作る。カードや数値を変えると、シートも一緒に変わる。</figcaption>
+  </figure>
+  <div class="two">
+    <div class="panel">
+      <h3>進行役の画面（スクリーンに映す）</h3>
+      <ul class="marks done">
+        <li><span><b>「次へ」で1手順ずつ進む。</b>効果の山をめくる → 場を公開する → 選ぶ時間、の順に止まる。片づけは自動で通る。</span></li>
+        <li><span><b>出たカードごとに、することを出す。</b>「畑に印がある人：コイン+1」。同じカードが2枚出たときは「印の数だけ（多くても2回ぶん）」と添える。出ても何も起きないカードは、うすく表示する。</span></li>
+        <li><span><b>次のラウンドに出るカードも映す。</b>先見せを入れたゲームでは、場の下に「次のラウンドに出るカード」が並ぶ。</span></li>
+        <li><span><b>選ぶ時間のタイマー。</b>30秒・60秒・90秒・120秒から選んで計れる。使わなくてもよい。</span></li>
+        <li><span><b>まちがえて進めても戻せる。</b>「1つ戻す」で前の画面に戻る。画面を閉じてしまっても、同じアドレスを開けば続きから進められる。</span></li>
+        <li><span><b>終わったら、得点の数え方を出す。</b>ゲーム終了時の効果、最後の得点の書き方、勝ちの決め方。途中で切り上げる「ここで終わりにする」もある。</span></li>
+        <li><span><b>全画面で映せる。</b>種類がたくさん出たラウンドは、1画面に収まるように小さい札の表示に切りかわる。</span></li>
+      </ul>
+    </div>
+    <div class="panel">
+      <h3>書き込みシート（A4に2人ぶん。大きめも選べる）</h3>
+      <ul class="marks done">
+        <li><span><b>カードの一覧と印の欄。</b>カードの絵と名前、効果、選ぶたびに1つぬる印の欄。欄の数は、そのカードの枚数ぶん（最大8つ）。</span></li>
+        <li><span><b>ラウンドの記録欄。</b>ラウンドごとに、選んだカードと、そのラウンドが終わったときのコイン・得点を書く。はじめの数値は印刷してある。</span></li>
+        <li><span><b>最後の得点の欄。</b>名乗り出るときに見る数字を、大きく書く場所。</span></li>
+        <li><span><b>終わり方の欄。</b>「ゲームが終わるとき（どれか1つ）」として、終了フラグをチェック欄つきで載せる。</span></li>
+        <li><span><b>大きさは2つ。</b>小さめはA4に2人ぶんで、まんなかの線で切って配る（これが基本）。大きめはA4に1人ぶん。見本2本で、どちらもA4の1ページに収まることを確かめた。内容が多くて小さめに収まらないゲームでは、注意が出る。</span></li>
+        <li><span><b>ルール。</b>小さめのときは、ルールを別の1枚にまとめる（卓に1枚あればよい）。大きめのときは、同じ紙の下に載せられる。載せない設定にもできる。</span></li>
+      </ul>
+    </div>
+  </div>
+  <p class="small muted">サイトが知っているのは、全員に共通の山の様子だけです。「選ぶ山がなくなった」は、サイトが自動で終わらせます。「誰かの数値が目標に届いた」は自動では終わらないので、届いた人が手を挙げ、そのラウンドの最後まで進めてから「ここで終わりにする」を押します（画面にもそう出ます）。</p>
+  <div class="two">
+    <div class="panel">
+      <h3>段階1：全員が紙<span class="done-pill">たたき台ができた</span></h3>
+      <p class="small">サイトは進行役の画面だけを使う。めくる、効果を読み上げる、時間を計る、ラウンドを進める。得点は各自が計算し、最後に上位の人が名乗り出る（自己申告）。</p>
+    </div>
+    <div class="panel">
+      <h3>段階2：紙とスマホが混ざる</h3>
+      <p class="small">スマホの人は、いまの部屋と同じで自動計算。紙の人は自分で計算し、最後に自分の得点を進行役に伝えるか、スマホで入力する。順位表には「自己申告」の印を付けて一緒に並べる。</p>
+    </div>
+    <div class="panel">
+      <h3>段階3：答え合わせ</h3>
+      <p class="small">紙の人が「どのラウンドで何を選んだか」をあとから入力すると、サイトが正しい得点を計算し直す。サイトはめくった順番を全部覚えているので、選んだものさえ分かれば再計算できる。上位の人だけ確かめる使い方を想定。</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="loose">
+      <thead>
+        <tr><th>やりたいこと</th><th>できるか</th><th>理由と、代わりにできること</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th>めくる・読み上げる・時間を計る</th>
+          <td><span class="pill have">できる</span></td>
+          <td>全員に共通のことなので、サイトが全部担当できる</td>
+        </tr>
+        <tr>
+          <th>シートを自動で作って印刷する</th>
+          <td><span class="pill have">できる</span></td>
+          <td>設計からそのまま作る。A4に収まるかどうかも、作る画面で見せられる</td>
+        </tr>
+        <tr>
+          <th>紙の人の得点を自動で数える</th>
+          <td><span class="pill hard">むずかしい</span></td>
+          <td>サイトは紙に書いた内容を知らない。代わりに、自己申告か、選んだものを入力して答え合わせ</td>
+        </tr>
+        <tr>
+          <th>買えないカードを選ぶ、計算をまちがえる、を防ぐ</th>
+          <td><span class="pill hard">むずかしい</span></td>
+          <td>その場では防げない。代わりに、計算しやすいシートにする、答え合わせで確かめる</td>
+        </tr>
+        <tr>
+          <th>カメラでシートを読み取る</th>
+          <td><span class="pill hard">むずかしい</span></td>
+          <td>手書きの読み取りは当てにならない。やらない前提にしたい</td>
+        </tr>
+        <tr>
+          <th>ほかの人の状況で変わる効果</th>
+          <td><span class="pill ask">工夫がいる</span></td>
+          <td>友達の意見は「厳選すれば問題ない」。その場で手を挙げれば決まるもの（最初に選んだ人だけ2倍、など）なら、紙でも使える。「いちばん多い人が得をする」のように全員の数値を比べるものは、紙だと手間がかかる。どう決めるかは質問8・9</td>
+        </tr>
+        <tr>
+          <th>計算の多い効果</th>
+          <td><span class="pill ask">工夫がいる</span></td>
+          <td>「カード1枚ごとに」「3たまるごとに」は紙だとまちがえやすい。作る画面で「紙での遊びやすさ」の目安を出して、設計のときに気づけるようにする</td>
+        </tr>
+        <tr>
+          <th>1人ずつ違うランダム</th>
+          <td><span class="pill ask">工夫がいる</span></td>
+          <td>各自がサイコロを振るような仕組みは、サイトからは見えない。実物のサイコロを使うか、全員共通の出目を進行役の画面に出す</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="panel is-open">
+    <h3>決まったことと、これから相談すること</h3>
+    <ul class="marks">
+      <li><span><b>決まった：</b>得点は自己申告でよい。紙とスマホが混ざってもよいが、全員が紙でも遊べることが先。シートは進行役が印刷して配る。</span></li>
+      <li><span><b>相談：記録欄の形。</b>いまは「ラウンドごとに、選んだカードとコイン・得点を1行ずつ書く表」。ほかに、コインや得点をマス目で塗りつぶしていく形、増えたぶんだけを足し算していく形もある。どれが書きやすそうか。</span></li>
+      <li><span><b>相談：シートに足したいもの・いらないもの。</b>たとえば、個人の目標（達成したら得点）、メモ欄、ゲームごとの飾りや題名の絵。ルール文は載せたままでよいか。</span></li>
+      <li><span><b>決まった：1枚の大きさ。</b>A4より小さく。A4に2人ぶんを基本にした。</span></li>
+      <li><span><b>相談：進行役なしで進める方法。</b>タイマーが切れたら自動で次へ進むか、だれかが押すか（質問10）。</span></li>
+      <li><span><b>相談：進行役の画面の進め方。</b>いまは「場を公開する」と「選ぶ時間」を別々に押して進める。1回で進むほうがよいか。タイマーは、押したときだけ動くのでよいか。</span></li>
+      <li><span><b>これから：「自分のシートを達成したら終わり」。</b>シートに個人の目標を載せる形が決まったら、終わり方として足す。</span></li>
+      <li><span><b>これから：「ボードゲームをやっている感じ」の出し方。</b>カードをめくる演出、シートの見た目など。たたき台を見て、気になったところから直す。</span></li>
+    </ul>
+  </div>
+</section>
+
+<section aria-labelledby="h-system">
+  <div class="section-head">
+    <h2 id="h-system">全体の仕組み</h2>
+    <p>中心に置くのは「ゲーム定義」という1つのデータです。エディタで部品を選ぶとゲーム定義ができ、ルールエンジンがそれを読んで動かします。4種類のテストはすべて同じ定義を使うので、直す場所は定義だけになります。</p>
+  </div>
+  <figure>
+    <div class="frame">
+      <svg viewBox="0 0 1000 400" role="img" aria-label="部品カタログから設計エディタで部品を選び、ゲーム定義として保存する。ルールエンジンがその定義を読み、一人回し、オンライン対戦、ボット自動プレイ、ルール矛盾チェックの4つを動かす。結果を見てエディタで定義を直す。">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+          </marker>
+        </defs>
+
+        <rect class="d-box" x="10" y="140" width="140" height="80" rx="6"/>
+        <text class="d-t" x="80" y="177">部品カタログ</text>
+        <text class="d-s" x="80" y="198">メカニクスの辞典</text>
+
+        <rect class="d-box" x="190" y="140" width="140" height="80" rx="6"/>
+        <text class="d-t" x="260" y="177">設計エディタ</text>
+        <text class="d-s" x="260" y="198">選んで数値を決める</text>
+
+        <rect class="d-key" x="370" y="140" width="140" height="80" rx="6"/>
+        <text class="d-t" x="440" y="177">ゲーム定義</text>
+        <text class="d-s" x="440" y="198">1つのデータ</text>
+
+        <rect class="d-box" x="550" y="140" width="140" height="80" rx="6"/>
+        <text class="d-t" x="620" y="177">ルールエンジン</text>
+        <text class="d-s" x="620" y="198">ルールどおりに進める</text>
+
+        <line class="d-line" x1="150" y1="180" x2="188" y2="180" marker-end="url(#arr)"/>
+        <text class="d-l" x="170" y="168">選ぶ</text>
+        <line class="d-line" x1="330" y1="180" x2="368" y2="180" marker-end="url(#arr)"/>
+        <text class="d-l" x="350" y="168">保存</text>
+        <line class="d-line" x1="510" y1="180" x2="548" y2="180" marker-end="url(#arr)"/>
+        <text class="d-l" x="530" y="168">読む</text>
+
+        <line class="d-line" x1="690" y1="180" x2="725" y2="180"/>
+        <text class="d-l" x="708" y="168">動かす</text>
+        <line class="d-line" x1="725" y1="52.5" x2="725" y2="307.5"/>
+        <line class="d-line" x1="725" y1="52.5" x2="758" y2="52.5" marker-end="url(#arr)"/>
+        <line class="d-line" x1="725" y1="137.5" x2="758" y2="137.5" marker-end="url(#arr)"/>
+        <line class="d-line" x1="725" y1="222.5" x2="758" y2="222.5" marker-end="url(#arr)"/>
+        <line class="d-line" x1="725" y1="307.5" x2="758" y2="307.5" marker-end="url(#arr)"/>
+
+        <rect class="d-box" x="760" y="20" width="230" height="65" rx="6"/>
+        <text class="d-t" x="875" y="49">一人回し</text>
+        <text class="d-s" x="875" y="69">全員分を自分で操作する</text>
+
+        <rect class="d-box" x="760" y="105" width="230" height="65" rx="6"/>
+        <text class="d-t" x="875" y="134">オンライン対戦</text>
+        <text class="d-s" x="875" y="154">URLを共有して各自の端末で遊ぶ</text>
+
+        <rect class="d-box" x="760" y="190" width="230" height="65" rx="6"/>
+        <text class="d-t" x="875" y="219">ボット自動プレイ</text>
+        <text class="d-s" x="875" y="239">数百回まわして数値を出す</text>
+
+        <rect class="d-box" x="760" y="275" width="230" height="65" rx="6"/>
+        <text class="d-t" x="875" y="304">ルール矛盾チェック</text>
+        <text class="d-s" x="875" y="324">設計中に穴を指摘する</text>
+
+        <path class="d-line d-dash" d="M875,340 V378 H260 V223" marker-end="url(#arr)"/>
+        <text class="d-l" x="567" y="368">結果を見て定義を直す</text>
+      </svg>
+    </div>
+    <figcaption>同じゲーム定義を1つのエンジンが読み、4種類のテストすべてを動かす。テストの結果を見て、エディタで定義を直す。</figcaption>
+  </figure>
+</section>
+
+<section aria-labelledby="h-parts">
+  <div class="section-head">
+    <h2 id="h-parts">最初の部品カタログ案</h2>
+    <p>「共通の山札から公開されたカードを、全員が同時に選ぶ」ゲームに必要な部品から用意します。使う部品を選び、枚数や点数などの数値を入れると1つのゲームになります。個人デッキや手札は、必要になった時点で足します。</p>
+  </div>
+  <div class="catalog">
+    <div class="panel cat blue">
+      <h3>進行</h3>
+      <ul class="parts">
+        <li>ラウンド制</li>
+        <li>全員同時フェーズ</li>
+        <li>フェーズの順番</li>
+        <li>終了条件</li>
+      </ul>
+    </div>
+    <div class="panel cat red">
+      <h3>カード</h3>
+      <ul class="parts">
+        <li>共通の山札</li>
+        <li>場（公開中のカード）</li>
+        <li>自分の場（選んだカード）</li>
+        <li>捨て札</li>
+        <li>めくる・切り直す</li>
+        <li>選んで獲得する</li>
+        <li>山札が尽きたとき</li>
+      </ul>
+    </div>
+    <div class="panel cat yellow">
+      <h3>個人シート</h3>
+      <ul class="parts">
+        <li>マス目</li>
+        <li>トラック</li>
+        <li>チェック欄</li>
+        <li>書き込む</li>
+        <li>列がそろうとボーナス</li>
+      </ul>
+    </div>
+    <div class="panel cat green">
+      <h3>資源と得点</h3>
+      <ul class="parts">
+        <li>カウンター</li>
+        <li>コストを払う</li>
+        <li>得点計算</li>
+        <li>勝者の決め方</li>
+      </ul>
+    </div>
+  </div>
+  <div class="effect">
+    <h3>カードの効果は3つの枠を埋めて作る</h3>
+    <div class="slots" aria-label="カード効果の例">
+      <div class="slot"><span>いつ</span><b>毎ラウンド</b></div>
+      <div class="slot"><span>何を</span><b>コインを得る</b></div>
+      <div class="slot"><span>どれだけ</span><b>2</b></div>
+    </div>
+    <p class="small muted">文章で自由に書く方式にすると、サイトが効果を処理できなくなります。選択式の枠にしておくと、ボットも矛盾チェックも同じカードを扱えます。枠の種類は題材に合わせて増やします。</p>
+  </div>
+</section>
+
+<section aria-labelledby="h-simul">
+  <div class="section-head">
+    <h2 id="h-simul">1ラウンドの流れ</h2>
+    <p>全員が同じ流れで進みます。第一案の順番は下の図のとおりです。場が整った状態で各自が取捨選択をし、選んだカードは次のラウンドから効きます。</p>
+  </div>
+  <figure>
+    <div class="frame">
+      <svg viewBox="0 0 1000 160" role="img" aria-label="1ラウンドの流れ。場を公開する、効果を処理する、全員が同時に選ぶ、終了を判定する。終わりでなければ次のラウンドへ戻る。">
+        <rect class="d-box" x="20" y="24" width="200" height="64" rx="6"/>
+        <text class="d-t" x="120" y="52">場を公開する</text>
+        <text class="d-s" x="120" y="72">共通の山札からめくる</text>
+
+        <rect class="d-box" x="273" y="24" width="200" height="64" rx="6"/>
+        <text class="d-t" x="373" y="52">効果を処理する</text>
+        <text class="d-s" x="373" y="72">前に選んだカードが効く</text>
+
+        <rect class="d-key" x="526" y="24" width="200" height="64" rx="6"/>
+        <text class="d-t" x="626" y="52">全員が同時に選ぶ</text>
+        <text class="d-s" x="626" y="72">場を見て取捨選択する</text>
+
+        <rect class="d-box" x="779" y="24" width="200" height="64" rx="6"/>
+        <text class="d-t" x="879" y="52">終了を判定する</text>
+        <text class="d-s" x="879" y="72">条件を満たせば決着</text>
+
+        <line class="d-line" x1="220" y1="56" x2="271" y2="56" marker-end="url(#arr)"/>
+        <line class="d-line" x1="473" y1="56" x2="524" y2="56" marker-end="url(#arr)"/>
+        <line class="d-line" x1="726" y1="56" x2="777" y2="56" marker-end="url(#arr)"/>
+
+        <path class="d-line d-dash" d="M879,88 V134 H120 V91" marker-end="url(#arr)"/>
+        <text class="d-l" x="500" y="125">終わりでなければ次のラウンドへ</text>
+      </svg>
+    </div>
+    <figcaption>第一案の順番。フェーズの順番そのものを部品として持つので、ゲームごとに入れ替えられる。たとえば「選ぶ」を「効果を処理する」の前に置くと、選んだカードがそのラウンドのうちに効くゲームになる。</figcaption>
+  </figure>
+  <ul class="points">
+    <li><b>待ち時間がない</b>人数が増えても、1ラウンドにかかる時間がほとんど変わらない。</li>
+    <li><b>選択の差がそのまま結果に出る</b>全員が同じ場を見て選ぶので、自分の判断が他の人と比べてどうだったかが分かる。</li>
+    <li><b>ボットを作りやすい</b>各自が独立に選ぶので、自動プレイの判断を単純にできる。</li>
+    <li><b>直接のやり取りは少ない</b>その分、人数の上限がなくなる。ここは割り切る。</li>
+  </ul>
+</section>
+
+<section aria-labelledby="h-crowd">
+  <div class="section-head">
+    <h2 id="h-crowd">大人数で遊ぶときの形</h2>
+    <p>200人で同時に遊ぶ場合、全員の状況を1画面に並べることはできません。進行役の画面を全員で見て、選ぶ操作だけを各自の手元で行います。この形で作ってあり、遊んでみて合わなければ直します。</p>
+  </div>
+  <div class="two">
+    <div class="panel">
+      <h3>進行役の画面</h3>
+      <p class="small">部屋を作るときに「自分も遊ぶ」を外すと、進行役の画面は全体を映す用になる。公開中の場、いまのラウンド、選び終えた人数、残り時間、上位10人を映す。会場のスクリーンや画面共有で全員が見る。全員が選び終えるか、制限時間が来たら次へ進む。</p>
+    </div>
+    <div class="panel">
+      <h3>各自の手元</h3>
+      <p class="small">スマホやパソコンで参加すると、選択と得点計算をサイトが処理する。13人以上の部屋では、全員の席を並べる代わりに、上位10人と自分の順位を表示する。紙で参加する場合は、進行役の画面を見ながら自分のシートに書き込む（印刷できるシートは、これから作る）。</p>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="h-online">
+  <div class="section-head">
+    <h2 id="h-online">オンライン対戦の形</h2>
+    <p>離れた仲間と同じゲームを遊ぶための形です。確認した内容のとおりに作り、公開先のサイトで動いています。</p>
+  </div>
+  <div class="two pair">
+    <div class="panel">
+      <h3>部屋を作る</h3>
+      <p class="small">ゲームのページの「部屋を作る準備へ」から、名前と部屋の設定を決めて部屋を作る。作った人が進行役になる。部屋には、そのときのゲームの設計がそのまま入るので、参加する人は設計を持っていなくてよい。</p>
+    </div>
+    <div class="panel">
+      <h3>部屋に入る</h3>
+      <p class="small">進行役が、5文字の部屋番号か、アドレスか、QRコードを仲間に伝える。開いて名前を入れると席につく。登録はいらない。回線が切れても、同じ端末の同じブラウザで開き直せば同じ席に戻れる。</p>
+    </div>
+    <div class="panel">
+      <h3>ラウンドを進める</h3>
+      <p class="small">全員が同じ場を見て、各自の端末で選ぶ。誰が選び終えたかは見えるが、何を選んだかは締め切るまで見えない。全員が選び終えると、サイトが効果と得点を処理して次のラウンドへ進む。画面は一人回しと同じ卓の見た目。</p>
+    </div>
+    <div class="panel">
+      <h3>終わったら</h3>
+      <p class="small">終了条件を満たすと結果が出る。少人数なら全員の順位、大人数なら上位のグループ。同じ部屋のまま、もう一度遊べる。部屋は、最後に誰かが操作してから12時間で消える。</p>
+    </div>
+  </div>
+  <div class="panel">
+    <h3>部屋を作るときに選べること</h3>
+    <ul class="marks done">
+      <li><span><b>締め切り方。</b>進行役が締め切るか、制限時間（30秒から3分）で自動的に締め切るか。どちらの場合も、進行役はいつでも締め切れる。選んでいなかった人はパスになる。</span></li>
+      <li><span><b>ゲーム中に見える範囲。</b>「ぜんぶ見える」「得点だけ見える」「最後まで見えない」。どれを選んでも、自分の手元はいつでも見え、終わったときの結果は全員に見える。</span></li>
+      <li><span><b>途中から来た人。</b>次のラウンドから席につけるか、次のゲームまで見学にするか。</span></li>
+      <li><span><b>設計の持ち帰り。</b>部屋にいる人は、遊んだゲームの設計を自分の一覧に複製して、自分で改造できる。</span></li>
+    </ul>
+  </div>
+</section>
+
+<section aria-labelledby="h-screens">
+  <div class="section-head">
+    <h2 id="h-screens">画面の流れ</h2>
+  </div>
+  <ol class="screens">
+    <li><h3>ゲーム一覧</h3>自分と仲間が作ったゲームが並ぶ。新しく作る、既存のゲームを複製して改造する。</li>
+    <li><h3>設計</h3>部品を選び、数値とカードを入力する。「山札が尽きたときの扱いが決まっていない」といったルールの穴が、横に常に表示される。</li>
+    <li><h3>テスト</h3>作ったゲームが意図どおりに動くかを確かめる場所。自分で全員分を操作して流れを見る「一人回し」と、コンピュータに数百回遊ばせて「強すぎる選び方はないか」「誰にも選ばれないカードはないか」を数値で見る「自動プレイ」がある。</li>
+    <li><h3>遊ぶ</h3>部屋を作ってアドレスを共有する。仲間は各自の端末から参加する。</li>
+  </ol>
+</section>
+
+<section aria-labelledby="h-order">
+  <div class="section-head">
+    <h2 id="h-order">作る順番の提案</h2>
+    <p>早い段階で触れるものを出し、そのたびに方向を確かめながら進めます。8番まで終わりました。9番は、質問の答えをもらってから作ります。</p>
+  </div>
+  <ol class="steps">
+    <li>
+      <div>
+        <h3>核を作る<span class="done-pill">完了</span></h3>
+        <span>ゲーム定義の形式、ルールエンジン、小さなサンプルゲーム1本、一人回し。サンプルは「共通の山札から毎ラウンド数枚が公開され、全員が同時に1枚を選んで自分の場に置く」小さなもの。</span>
+        <span class="after">終わると：ブラウザでサンプルゲームを一人で最後まで遊べる。</span>
+      </div>
+    </li>
+    <li>
+      <div>
+        <h3>自動テストを付ける<span class="done-pill">完了</span></h3>
+        <span>ボット自動プレイと、遊ばせて分かるルールの穴の報告。どちらもエンジンをそのまま使う。</span>
+        <span class="after">終わったので：ゲームを開いて「ボットにテストしてもらう」を押すと、数秒で報告が出る。</span>
+      </div>
+    </li>
+    <li>
+      <div>
+        <h3>エディタを作る<span class="done-pill">完了</span></h3>
+        <span>部品を画面で選び、カードや数値を入力してゲーム定義を作れるようにする。</span>
+        <span class="after">終わったので：一覧の「新しいゲームを作る」から、プログラミングなしで自分のゲームを作って試せる。</span>
+      </div>
+    </li>
+    <li>
+      <div>
+        <h3>オンライン対戦を付ける<span class="done-pill">完了</span></h3>
+        <span>入り口の合言葉と、部屋を作って各自の端末から同じゲームに参加するところまで。</span>
+        <span class="after">終わったので：ゲームのページから部屋を作り、離れた仲間とテストプレイができる。</span>
+      </div>
+    </li>
+    <li>
+      <div>
+        <h3>友達の案の部品を足す<span class="done-pill">完了</span></h3>
+        <span>ふたつの山（選ぶ山と効果の山）、効果の山から出たときの効果、めくる枚数が増える設定、場を片づけるブロック。</span>
+        <span class="after">終わったので：見本「ふたつの山（見本）」を遊べて、複製して自分のゲームに作り変えられる。</span>
+      </div>
+    </li>
+    <li>
+      <div>
+        <h3>紙で遊べるようにする<span class="done-pill now">たたき台ができた</span></h3>
+        <span>全員が紙とペンで遊ぶときの進行役の画面（めくる、出た効果を見せる、時間を計る）と、設計から自動で作る印刷用のシート。</span>
+        <span class="after">いま：スクリーンに進行役の画面を映し、配ったシートに各自が書き込んで遊べる。シートの中身は、相談しながら直す。</span>
+      </div>
+    </li>
+    <li>
+      <div>
+        <h3>手で処理する効果<span class="done-pill">完了</span></h3>
+        <span>カードに好きな文章を書ける。サイトは文章を見せるだけで、処理は各自が行う。</span>
+        <span class="after">終わったので：部品にない効果も、まず文章で試せる。固まった効果は、あとで部品に置き換えられる。</span>
+      </div>
+    </li>
+    <li>
+      <div>
+        <h3>終了フラグ・先見せ・小さいシート<span class="done-pill">完了</span></h3>
+        <span>終わり方をいくつも置いて、どれか1つで終わるようにする。次のラウンドのカードを先に見せる。シートをA4に2人ぶんにする。見本を1人から遊べるようにする。</span>
+        <span class="after">終わったので：友達の返事のうち、はっきり決まっていたものは、見本でそのまま試せる。</span>
+      </div>
+    </li>
+    <li>
+      <div>
+        <h3>特殊効果の山（3つ目の山）<span class="done-pill now">答えを待って作る</span></h3>
+        <span>特殊効果だけの山から毎ラウンド1枚を表にして、場のカードか特殊効果か、どちらか1つを選ぶ。ほかの人の状況で変わる効果も、ここで足す。</span>
+        <span class="after">その前に：「友達の返事と、その対応」の質問に答えてもらう。</span>
+      </div>
+    </li>
+  </ol>
+  <p class="small muted">ここからは、実際に仲間と遊んでみて気になったところを直しながら、「まだ決めていないこと」を順に決めていきます。</p>
+</section>
+
+<section aria-labelledby="h-refs">
+  <div class="section-head">
+    <h2 id="h-refs">参考にした事例と、そこから借りるもの</h2>
+    <p>部品を組む、ルールを自動処理して遊べる、自動でテストする。この3つを初心者向けにつないだ事例は見当たりませんでした。それぞれの得意分野を借ります。</p>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>事例</th><th>どんなものか</th><th>借りるもの</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th><a href="https://github.com/boardgameio/boardgame.io">boardgame.io</a></th>
+          <td>ターン制ゲームをコードで書くためのエンジン</td>
+          <td>フェーズと手の考え方、操作ログの巻き戻し</td>
+        </tr>
+        <tr>
+          <th><a href="https://arxiv.org/abs/1905.05013v3">Ludii</a></th>
+          <td>ゲームを700種類を超える部品の組み合わせで記述する研究用システム</td>
+          <td>ゲームを部品の組み合わせとして書く発想</td>
+        </tr>
+        <tr>
+          <th><a href="https://www.routledge.com/Building-Blocks-of-Tabletop-Game-Design-An-Encyclopedia-of-Mechanisms/Engelstein-Shalev/p/book/9781032985107">Building Blocks of Tabletop Game Design</a></th>
+          <td>約200のメカニクスを13分類で整理した事典</td>
+          <td>部品カタログの分類と用語</td>
+        </tr>
+        <tr>
+          <th><a href="https://gamedeveloper.com/design/the-designer-s-notebook-machinations-a-new-way-to-design-game-mechanics">Machinations</a>、<a href="https://www.github.com/GAIGResearch/TabletopGames">TAG</a></th>
+          <td>資源の流れのシミュレーション、AIによる自動プレイと分析</td>
+          <td>自動で回して数値で確かめるやり方</td>
+        </tr>
+        <tr>
+          <th>Tabletopia、Screentop など</th>
+          <td>カードや駒を自由に動かせるオンラインの卓</td>
+          <td>URLを共有するだけで遊び始められる手軽さ</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<footer>
+  公開先の構成（予定）：サイト本体はCloudflare Workers、対戦の部屋はDurable Objects、ゲーム定義の保存はD1。内々の利用なら無料枠に収まる見込みです。
+</footer>
+
+</div>
+</body>
+</html>
