@@ -17,6 +17,7 @@ import {
   type GameState,
   type PhaseDef,
   type TableStep,
+  usesExtraPick,
 } from '../../engine';
 import { navigate, newSeed, parseRoute, routeToHash } from '../route';
 import { GameCard, MiniCard } from '../table/GameCard';
@@ -360,6 +361,10 @@ function Stage({ def, state, step, left, limit }: StageProps) {
       specials.length > 0
         ? '場のカードの代わりに、特殊カードを選んでもよい（どちらか1つ）。特殊カードを選んだ人は、シートの特殊カードの欄にチェックして、効果を受け取ってください。'
         : '';
+    const extra =
+      choosing && usesExtraPick(def)
+        ? '「もう1枚選べる」をこのラウンドに使える人は、みんなが選び終えたあとで、ほかのカードをもう1枚選んでください。'
+        : '';
     return (
       <div className="paper-panel">
         <div className="paper-head">
@@ -379,7 +384,7 @@ function Stage({ def, state, step, left, limit }: StageProps) {
           <>
             <p className="paper-sub">
               {choosing
-                ? `場から1枚選んで、シートのそのカードの印を1つぬってください。${paid ? 'コストを払えるカードだけ選べます。' : ''}${special}選ばないこと（パス）もできます。${pass}同じカードを何人が選んでもかまいません。`
+                ? `場から1枚選んで、シートのそのカードの印を1つぬってください。${paid ? 'コストを払えるカードだけ選べます。' : ''}${special}選ばないこと（パス）もできます。${pass}同じカードを何人が選んでもかまいません。${extra}`
                 : 'このあと、この中から選びます。'}
             </p>
             <ul className="paper-cards is-field">

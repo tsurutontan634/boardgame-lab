@@ -21,6 +21,9 @@ function EffectBody({ def, action }: { def: GameDef; action: Action }) {
   if (action.type === 'slot') {
     return <span className="manual-text">効果の山の拡張枠 +1</span>;
   }
+  if (action.type === 'extraPick') {
+    return <span className="manual-text">次のラウンドに もう1枚</span>;
+  }
   if (action.type === 'convert') {
     return (
       <>

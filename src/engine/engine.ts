@@ -234,6 +234,7 @@ export function cloneState(s: GameState): GameState {
     effectExtra: s.effectExtra.slice(),
     specialDeck: s.specialDeck.slice(),
     specialField: s.specialField.slice(),
+    ...(s.extraPick ? { extraPick: s.extraPick.slice() } : null),
     players: s.players.map(clonePlayer),
     ranking: s.ranking ? s.ranking.map((r) => ({ ...r })) : null,
     // 記録の1行1行は書き換えないので、並びだけ写す
@@ -249,6 +250,7 @@ function clonePlayer(p: PlayerState): PlayerState {
     ...(p.specials ? { specials: p.specials.map((inst) => ({ ...inst })) } : null),
     choice: p.choice ? { ...p.choice } : null,
     ...(p.todo ? { todo: p.todo.map((t) => ({ ...t })) } : null),
+    ...(p.taken ? { taken: p.taken.map((t) => ({ ...t })) } : null),
   };
 }
 
@@ -268,7 +270,21 @@ export interface ChoiceOption {
 /** そのプレイヤーがいま選べるもの。選べない候補も理由つきで返す。 */
 export function choiceOptions(def: GameDef, state: GameState, player: number): ChoiceOption[] {
   if (state.status !== 'playing' || state.awaiting !== 'choices') return [];
-  return fieldOptions(def, state.field, state.players[player].counters, state.specialField);
+  const options = fieldOptions(def, state.field, state.players[player].counters, state.specialField);
+  return state.extraPick ? markTaken(options, state.players[player].taken ?? [], state.extraPick.includes(player)) : options;
+}
+
+/**
+ * 「もう1枚」の最中の選べるもの。さっき選んだものは選べない。「もう1枚」を持っていない人はパスだけ。
+ * オンライン対戦の各自の端末でも使う。
+ */
+export function markTaken(options: ChoiceOption[], taken: readonly Choice[], picking: boolean): ChoiceOption[] {
+  return options.map((o) => {
+    if (o.choice.type === 'pass' || !o.legal) return o;
+    if (!picking) return { ...o, legal: false, reason: '「もう1枚」を持っている人が選んでいます' };
+    if (taken.some((t) => sameChoice(t, o.choice))) return { ...o, legal: false, reason: 'このラウンドに選んだカードです' };
+    return o;
+  });
 }
 
 /**
@@ -308,6 +324,11 @@ export function isLegalChoice(def: GameDef, state: GameState, player: number, ch
   const p = state.players[player];
   if (!p) return false;
   if (choice.type === 'pass') return true;
+  // 「もう1枚」の最中：選べる人だけが、さっき選んだもの以外を選べる
+  if (state.extraPick) {
+    if (!state.extraPick.includes(player)) return false;
+    if (p.taken?.some((t) => sameChoice(t, choice))) return false;
+  }
   const cardId = chosenCardId(state, choice);
   if (cardId === null) return false;
   return canAfford(p, getCard(def, cardId));
@@ -409,10 +430,18 @@ function resolveInPlace(
   // 手で処理する効果の覚え書きは、選び終えたところで新しくする（ここから先に出たぶんを、次に選ぶときに見せる）
   for (const p of s.players) if (p.todo && p.todo.length > 0) p.todo = [];
 
+  const extra = s.extraPick;
   // 互いの選択は影響しない：同じカードを何人が選んでも、各自が自分の場に置く。
   s.players.forEach((p, pi) => {
     const choice = p.choice!;
-    if (choice.type === 'pass') {
+    // 「もう1枚」の最中は、選べる人の選択だけを処理する。「もう1枚」をパスしても、パスでもらえる数値はない
+    if (extra && !extra.includes(pi)) {
+      p.choice = null;
+      return;
+    }
+    if (extra && choice.type === 'pass') {
+      log(s, pi, () => 'もう1枚：選ばない');
+    } else if (choice.type === 'pass') {
       const pass = phase.pass;
       if (pass) {
         const gained = addCounter(p, pass.counter, pass.amount);
@@ -425,12 +454,14 @@ function resolveInPlace(
       const special = choice.type === 'special';
       const what = special ? `特殊カード「${card.name}」` : `「${card.name}」`;
       const cost = card.cost;
+      const more = extra ? 'もう1枚：' : '';
       if (cost && cost.amount > 0) {
         addCounter(p, cost.counter, -cost.amount);
-        log(s, pi, () => `${what}を選ぶ（${counterName(def, cost.counter)} ${signed(-cost.amount)}）`);
+        log(s, pi, () => `${more}${what}を選ぶ（${counterName(def, cost.counter)} ${signed(-cost.amount)}）`);
       } else {
-        log(s, pi, () => `${what}を選ぶ`);
+        log(s, pi, () => `${more}${what}を選ぶ`);
       }
+      (p.taken ??= []).push({ ...choice });
       const instance: CardInstance = {
         uid: s.nextUid++,
         cardId: card.id,
@@ -445,6 +476,22 @@ function resolveInPlace(
     }
     p.choice = null;
   });
+
+  // 「もう1枚」を持っている人がいれば、全員の選択を公開したあとで、その人たちだけがもう1枚選ぶ
+  delete s.extraPick;
+  if (s.field.length > 0 || s.specialField.length > 0) {
+    const pickers = s.players.flatMap((p, pi) => ((p.extraPicks ?? 0) > 0 ? [pi] : []));
+    if (pickers.length > 0) {
+      s.extraPick = pickers;
+      s.players.forEach((p, pi) => {
+        if (pickers.includes(pi)) p.extraPicks = (p.extraPicks ?? 0) - 1;
+        else p.choice = { type: 'pass' };
+      });
+      log(s, undefined, () => `もう1枚選ぶ：${pickers.map((pi) => s.players[pi].name).join('、')}`);
+      return;
+    }
+  }
+  for (const p of s.players) delete p.taken;
 
   s.awaiting = null;
   s.phaseIndex++;
@@ -751,6 +798,13 @@ function endOfRound(def: GameDef, s: GameState, obs?: Observer): void {
   }
   s.round++;
   s.phaseIndex = 0;
+  // このラウンドにもらった「もう1枚」は、次のラウンドから使える
+  for (const p of s.players) {
+    if (p.extraPicksNext) {
+      p.extraPicks = (p.extraPicks ?? 0) + p.extraPicksNext;
+      delete p.extraPicksNext;
+    }
+  }
 }
 
 /**
@@ -990,6 +1044,12 @@ function applyAction(
     p.slots = (p.slots ?? 0) + 1;
     obs?.attempt?.(pi, card.id, true);
     log(s, pi, () => `${card.name}：効果の山の拡張枠が${p.slots}つになった`);
+    return;
+  }
+  if (action.type === 'extraPick') {
+    p.extraPicksNext = (p.extraPicksNext ?? 0) + 1;
+    obs?.attempt?.(pi, card.id, true);
+    log(s, pi, () => `${card.name}：次のラウンドに、もう1枚選べる`);
     return;
   }
   if (action.type === 'manual') {

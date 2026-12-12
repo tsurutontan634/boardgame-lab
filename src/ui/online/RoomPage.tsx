@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import {
   counterName,
   fieldOptions,
+  markTaken,
   getCard,
   sameChoice,
   specialCards,
@@ -458,9 +459,12 @@ function TableView({ def, shared, game, you, offset, send }: TableProps) {
   };
 
   const phase = def.phases[game.phaseIndex];
-  const passReward = phase?.type === 'choose' ? phase.pass : undefined;
+  // 「もう1枚」をパスしても、パスでもらえる数値はない
+  const passReward = phase?.type === 'choose' && !game.extraPick ? phase.pass : undefined;
   const specialField = game.special?.field ?? [];
-  const options = mine && playing ? fieldOptions(def, game.field, mine.counters, specialField) : [];
+  const extraPick = mine?.extraPick;
+  const baseOptions = mine && playing ? fieldOptions(def, game.field, mine.counters, specialField) : [];
+  const options = extraPick ? markTaken(baseOptions, extraPick.taken, extraPick.picking) : baseOptions;
 
   let coach: string;
   if (!playing) coach = 'ゲームが終わりました。';
@@ -473,6 +477,10 @@ function TableView({ def, shared, game, you, offset, send }: TableProps) {
           : you.host
             ? '進行役の画面です。みんなが選ぶのを待っています。'
             : '見るだけで入っています。';
+  } else if (extraPick && !extraPick.picking) {
+    coach = `${(game.extraPick ?? []).join('、')}が「もう1枚」を選んでいます。少し待ってください。`;
+  } else if (extraPick && !mine.choice) {
+    coach = 'もう1枚選べます。このラウンドに選んだカード以外から1枚選ぶか、パスしてください。';
   } else if (mine.choice) coach = left > 0 ? `選びました。あと${left}人を待っています。押し直すと選び直せます。` : '選びました。';
   else if (specialField.length > 0) coach = '場のカードか特殊カードを1枚選ぶか、パスしてください。';
   else coach = '場からカードを1枚選ぶか、パスしてください。';

@@ -141,6 +141,8 @@ export interface SharedGame {
   effect: { field: string[]; deck: number; discard: number; extra?: string[] } | null;
   /** 特殊カードの山を使うゲームのときだけ入る。いま表になっている特殊カードと、山の残り枚数。 */
   special?: { field: string[]; deck: number };
+  /** 「もう1枚」を選んでいる最中なら、選んでいる人の名前。ふだんは省く。 */
+  extraPick?: string[];
   /** 締め切りの時刻（ミリ秒）。制限なしは null。 */
   deadline: number | null;
   /** 全員の席。大人数のときは null。 */
@@ -181,6 +183,13 @@ export interface Mine {
   /** 持っている特殊カードと、効果の山の拡張枠の数（特殊カードを使うゲームのときだけ入る）。 */
   specials?: OwnedCard[];
   slots?: number;
+  /** 「もう1枚」の数。usable はこのラウンドに使える数、next は次のラウンドから使える数（あるときだけ入る）。 */
+  extraPicks?: { usable: number; next: number };
+  /**
+   * 「もう1枚」の最中だけ入る。picking は自分が選ぶ番か。taken はこのラウンドに選んだもの（もう選べない）。
+   * 選ぶ番でない人の choice には「パス」が入っているが、処理では無視される。
+   */
+  extraPick?: { picking: boolean; taken: Choice[] };
   choice: Choice | null;
   /** いまの順位。見せない設定のあいだは null。 */
   rank: { rank: number; of: number } | null;

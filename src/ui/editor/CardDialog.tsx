@@ -323,7 +323,9 @@ function EffectEditor({ def, effect, tags, special = false, onChange, onRemove }
           ? { type: 'convert', from: first, fromAmount: 1, to: second, toAmount: 1 }
           : kind === 'slot'
             ? { type: 'slot' }
-            : { type: 'manual', text: '' },
+            : kind === 'extraPick'
+              ? { type: 'extraPick' }
+              : { type: 'manual', text: '' },
     );
   };
 
@@ -350,6 +352,7 @@ function EffectEditor({ def, effect, tags, special = false, onChange, onRemove }
             <option value="convert">数値を払って、別の数値を得る</option>
             <option value="manual">文章で書く（各自が手で処理する）</option>
             <option value="slot">効果の山の拡張枠を1つ増やす</option>
+            <option value="extraPick">次のラウンドに、もう1枚選べる</option>
           </select>
         </label>
       </div>
@@ -358,6 +361,11 @@ function EffectEditor({ def, effect, tags, special = false, onChange, onRemove }
         <p className="option-help">
           効果の山をめくるたびに、拡張枠の数だけ余分にめくって別の枠に置きます。別の枠のカードの効果を得るのは、拡張枠を持っていて、
           かつそのカードを選んでいた人だけです。「いつ」は「選んだとき」にしてください。
+        </p>
+      ) : action.type === 'extraPick' ? (
+        <p className="option-help">
+          次のラウンドに、全員の選択を公開したあとで、同じ場から別のカードをもう1枚選べます（そのラウンドに選んだカードは選べません）。
+          「いつ」は「選んだとき」にしてください。
         </p>
       ) : action.type === 'manual' ? (
         <div className="manual-editor">

@@ -47,6 +47,14 @@ export const sampleThreePiles: GameDef = {
       copies: 4,
       effects: [{ when: 'onAcquire', action: { type: 'convert', from: 'coin', fromAmount: 3, to: 'point', toAmount: 5 } }],
     },
+    {
+      id: 'greedy',
+      icon: '🖐️',
+      color: 'green',
+      name: '欲ばり',
+      copies: 4,
+      effects: [{ when: 'onAcquire', action: { type: 'extraPick' } }],
+    },
   ],
   phases: [
     { type: 'trigger', count: 1, grow: 1, stack: 'match' },

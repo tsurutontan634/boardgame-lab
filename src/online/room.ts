@@ -308,6 +308,8 @@ export function choose(
   if (!isCurrent(room, gameNumber, round)) return { ok: true, broadcast: 'self', save: [] };
   if (member.seat === null) return fail('このゲームでは、まだ席についていません。');
   const game = room.game!;
+  // 「もう1枚」の最中は、選ぶ番でない人の選択（パス）は動かさない
+  if (game.extraPick && !game.extraPick.includes(member.seat)) return { ok: true, broadcast: 'self', save: [] };
   if (choice !== null && !isLegalChoice(room.def, game, member.seat, choice)) return fail('その選択はできません。');
 
   room.lastActive = ctx.now;
@@ -353,6 +355,22 @@ function forceAdvance(room: RoomState, ctx: Ctx): void {
 function advance(room: RoomState, ctx: Ctx): void {
   const game = room.game!;
   const choices = room.choices as Choice[];
+
+  if (game.extraPick) {
+    // 「もう1枚」で選ばれたぶんは、さっきの「みんなが選んだもの」に足す
+    const picks = room.picks;
+    if (picks && picks.round === game.round) {
+      for (const seat of game.extraPick) {
+        const cardId = chosenCardId(game, choices[seat]);
+        const entry = cardId === null ? undefined : picks.cards.find((c) => c.cardId === cardId);
+        if (entry) entry.count++;
+      }
+    }
+    game.log = [];
+    applyChoicesInPlace(room.def, game, choices);
+    settle(room, ctx);
+    return;
+  }
 
   const counts = new Map<string, number>();
   let pass = 0;
@@ -405,7 +423,9 @@ function settle(room: RoomState, ctx: Ctx): void {
     }
   }
 
-  room.choices = game.players.map(() => null);
+  // 「もう1枚」の最中は、選べる人だけを待つ。ほかの人にはパスを入れておく（処理では無視される）
+  const extra = game.extraPick;
+  room.choices = game.players.map((_, seat) => (extra && !extra.includes(seat) ? { type: 'pass' } : null));
   room.deadline = room.settings.timeLimit > 0 ? ctx.now + room.settings.timeLimit * 1000 : null;
 }
 
@@ -517,6 +537,7 @@ function sharedGame(room: RoomState, ctx: Ctx): SharedGame | null {
         }
       : null,
     ...(usesSpecials(room.def) ? { special: { field: game.specialField.slice(), deck: game.specialDeck.length } } : null),
+    ...(game.extraPick ? { extraPick: game.extraPick.map((seat) => game.players[seat]?.name ?? '') } : null),
     deadline: room.deadline,
     table,
     board,
@@ -567,6 +588,10 @@ export function youView(room: RoomState, memberId: string | null): You | null {
       before: room.before?.[seat] ?? null,
       tableau: p.tableau.map((c) => ({ cardId: c.cardId, acquiredRound: c.acquiredRound })),
       ...(usesSpecials(room.def) ? { specials: owned(p.specials ?? []), slots: p.slots ?? 0 } : null),
+      ...(p.extraPicks || p.extraPicksNext ? { extraPicks: { usable: p.extraPicks ?? 0, next: p.extraPicksNext ?? 0 } } : null),
+      ...(game.extraPick
+        ? { extraPick: { picking: game.extraPick.includes(seat), taken: (p.taken ?? []).map((c) => ({ ...c })) } }
+        : null),
       choice: room.choices[seat] ?? null,
       rank: standing ? { rank: standing.rank, of: game.players.length } : null,
       log: game.log.filter((e) => e.player === seat).map(toLine),

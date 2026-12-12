@@ -12,11 +12,19 @@ import {
   usesSpecials,
 } from './engine';
 
+import type { Action, CardDef, CardEffect, GameDef, PhaseDef, StackRule, Timing, Visibility } from './types';
+
 /** 拡張枠を増やすカードが、山に入っているか。 */
 function usesSlots(def: GameDef): boolean {
   return [...def.cards, ...specialCards(def)].some((c) => c.copies > 0 && givesSlot(c));
 }
-import type { Action, CardDef, CardEffect, GameDef, PhaseDef, StackRule, Timing, Visibility } from './types';
+
+/** 「もう1枚選べる」カードが、山に入っているか。 */
+export function usesExtraPick(def: GameDef): boolean {
+  return [...def.cards, ...specialCards(def)].some(
+    (c) => c.copies > 0 && c.effects.some((e) => e.action.type === 'extraPick'),
+  );
+}
 
 const TIMING_LABEL: Record<Timing, string> = {
   onAcquire: '選んだとき',
@@ -92,6 +100,7 @@ export const MANUAL_MARK = '手で';
 export function describeAction(def: GameDef, action: Action): string {
   if (action.type === 'manual') return `${action.text.trim() || '（文章がまだありません）'}〔${MANUAL_MARK}〕`;
   if (action.type === 'slot') return '効果の山の拡張枠を1つ増やす';
+  if (action.type === 'extraPick') return '次のラウンドに、もう1枚選べる';
   if (action.type === 'convert') {
     return `${name(def, action.from)}${action.fromAmount}を払って${name(def, action.to)}${signed(action.toAmount)}`;
   }
@@ -159,7 +168,10 @@ export function describePhase(def: GameDef, phase: PhaseDef): string {
       const special = usesSpecials(def)
         ? '場のカードの代わりに、表になっている特殊カードを選んでもよい（どちらか1つだけ）。特殊カードを選んだ人は、その特殊カードを持ち、効果を得る。'
         : '';
-      return `${take}${special}${pass}同じカードを複数人が選んでもよい。全員が選び終えたら同時に公開する。`;
+      const extra = usesExtraPick(def)
+        ? '公開したあと、「もう1枚選べる」をこのラウンドに使える人は、同じ場（と特殊カード）から、このラウンドに選んだもの以外をもう1枚選んでよい（パスしてもよいが、パスでもらえるものはない）。'
+        : '';
+      return `${take}${special}${pass}同じカードを複数人が選んでもよい。全員が選び終えたら同時に公開する。${extra}`;
     }
   }
 }

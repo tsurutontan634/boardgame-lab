@@ -103,15 +103,21 @@ export function validateDef(def: GameDef): Issue[] {
   for (const card of [...def.cards, ...specials]) {
     const where = `${cardIds.has(card.id) ? 'cards' : 'specials'}.${card.id}`;
     for (const effect of card.effects) {
-      if (effect.action.type !== 'slot') continue;
-      if (effect.when !== 'onAcquire') {
+      if (effect.when === 'onAcquire') continue;
+      if (effect.action.type === 'slot') {
         warning(where, `「${card.name}」の「拡張枠を増やす」が「選んだとき」以外になっています。効果が出るたびに枠が1つずつ増えます。`);
+      } else if (effect.action.type === 'extraPick') {
+        warning(where, `「${card.name}」の「もう1枚選べる」が「選んだとき」以外になっています。効果が出るたびに、次のラウンドに選べる数が増えます。`);
       }
     }
   }
 
   function checkAction(where: string, cardName: string, action: Action) {
-    if (action.type === 'slot') {
+    if (action.type === 'extraPick') {
+      if (!def.phases.some((p) => p.type === 'choose')) {
+        warning(where, `「${cardName}」はもう1枚選べるようにしますが、全員が選ぶフェーズがありません。`);
+      }
+    } else if (action.type === 'slot') {
       if (!def.phases.some((p) => p.type === 'trigger')) {
         warning(where, `「${cardName}」は効果の山の拡張枠を増やしますが、効果の山をめくるフェーズがありません。`);
       }

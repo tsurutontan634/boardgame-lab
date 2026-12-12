@@ -127,6 +127,8 @@ function chooseSmart(def: GameDef, s: GameState, player: number, rng: number): B
   if (options.length === 1) return { choice: options[0], rng };
 
   const base = cloneState({ ...s, players: [s.players[player]], log: [], quiet: true });
+  // 先読みでは自分ひとりの卓にするので、「もう1枚」の最中なら選ぶ人を自分（0番）に読み替える
+  if (s.extraPick) base.extraPick = [0];
   // 山札は「何が残っているか」だけを使う。並び順は捨てる。効果の山と特殊カードの山も同じ。
   base.deck.sort();
   base.effectDeck.sort();

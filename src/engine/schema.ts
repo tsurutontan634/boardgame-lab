@@ -139,6 +139,7 @@ function action(value: unknown, what: string): Action {
     return { type: 'manual', text: text(a.text, what, LIMITS.manualText) };
   }
   if (a.type === 'slot') return { type: 'slot' };
+  if (a.type === 'extraPick') return { type: 'extraPick' };
   return fail(what);
 }
 

@@ -100,11 +100,13 @@ export function SoloPlay({ def, players, seed, editable = false }: Props) {
   };
 
   const reveal = () => {
+    const next = resolveChoices(def, state);
     setSession((s) => ({
       past: [...s.past, s.current],
-      current: { state: resolveChoices(def, s.current.state), recentFrom: s.current.state.log.length },
+      current: { state: next, recentFrom: s.current.state.log.length },
     }));
-    setSeat(0);
+    // 「もう1枚」の最中なら、選べる人の席から
+    setSeat(next.extraPick?.[0] ?? 0);
   };
 
   const undo = () => {
@@ -120,17 +122,25 @@ export function SoloPlay({ def, players, seed, editable = false }: Props) {
   };
 
   /** 場のカードやパスに、誰がコマを置いているか。 */
+  // 「もう1枚」の最中は、選ぶ番でない人のパスは見せない
+  const picking = (i: number) => !state.extraPick || state.extraPick.includes(i);
   const placed = (choice: Choice): number[] =>
-    state.players.flatMap((p, i) => (p.choice && sameChoice(p.choice, choice) ? [i] : []));
+    state.players.flatMap((p, i) => (picking(i) && p.choice && sameChoice(p.choice, choice) ? [i] : []));
 
   const passPhase = def.phases[state.phaseIndex];
-  const passReward = passPhase?.type === 'choose' ? passPhase.pass : undefined;
+  const passReward = passPhase?.type === 'choose' && !state.extraPick ? passPhase.pass : undefined;
   const passOption = options.find((o) => o.choice.type === 'pass');
 
   const coach = !playing
     ? 'ゲームが終わりました。'
     : ready
-      ? '全員が選びました。「公開する」を押すと、選んだカードが各自の場に置かれます。'
+      ? state.extraPick
+        ? '選び終えました。「公開する」を押すと、もう1枚のカードが場に置かれます。'
+        : '全員が選びました。「公開する」を押すと、選んだカードが各自の場に置かれます。'
+      : state.extraPick
+        ? picking(seat)
+          ? `${active.name}は、もう1枚選べます。このラウンドに選んだカード以外から1枚選ぶか、パスしてください。`
+          : `${state.extraPick.map((i) => state.players[i].name).join('、')}が、もう1枚選びます。`
       : state.specialField.length > 0
         ? `${active.name}の番です。場のカードか特殊カードを1枚選ぶか、パスしてください。`
         : `${active.name}の番です。場からカードを1枚選ぶか、パスしてください。`;

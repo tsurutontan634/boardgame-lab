@@ -208,6 +208,12 @@ export function createSimulation(def: GameDef, options: SimOptions): Simulation 
       for (let seat = 0; seat < players; seat++) {
         const kind = kinds[seat];
 
+        // 「もう1枚」の最中は、選べる人だけが選ぶ。ほかの人はパスを入れておく（集計には入れない）
+        if (s.extraPick && !s.extraPick.includes(seat)) {
+          choices.push({ type: 'pass' });
+          continue;
+        }
+
         // どのカードが目の前に出て、買えたか
         let anyAffordable = false;
         const counted = new Set<string>();
