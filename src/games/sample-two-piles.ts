@@ -28,7 +28,7 @@ export const sampleTwoPiles: GameDef = {
   cards: [
     {
       id: 'field',
-      icon: '🌾',
+      icon: 'art:wheat',
       color: 'green',
       name: '畑',
       copies: 6,
@@ -37,7 +37,7 @@ export const sampleTwoPiles: GameDef = {
     },
     {
       id: 'orchard',
-      icon: '🍎',
+      icon: 'art:apple',
       color: 'green',
       name: '果樹園',
       copies: 4,
@@ -46,7 +46,7 @@ export const sampleTwoPiles: GameDef = {
     },
     {
       id: 'market',
-      icon: '🛒',
+      icon: 'art:cart',
       color: 'yellow',
       name: '市',
       copies: 4,
@@ -57,7 +57,7 @@ export const sampleTwoPiles: GameDef = {
     },
     {
       id: 'festival',
-      icon: '🏮',
+      icon: 'art:lantern',
       color: 'yellow',
       name: '祭り',
       copies: 4,
@@ -66,7 +66,7 @@ export const sampleTwoPiles: GameDef = {
     },
     {
       id: 'workshop',
-      icon: '🔨',
+      icon: 'art:hammer',
       color: 'blue',
       name: '工房',
       copies: 4,
@@ -75,7 +75,7 @@ export const sampleTwoPiles: GameDef = {
     },
     {
       id: 'tower',
-      icon: '🗼',
+      icon: 'art:tower',
       color: 'blue',
       name: '塔',
       copies: 3,
@@ -84,7 +84,7 @@ export const sampleTwoPiles: GameDef = {
     },
     {
       id: 'peddler',
-      icon: '🎒',
+      icon: 'art:backpack',
       color: 'red',
       name: '行商人',
       copies: 3,
@@ -93,7 +93,7 @@ export const sampleTwoPiles: GameDef = {
     },
     {
       id: 'collector',
-      icon: '🔍',
+      icon: 'art:magnifier',
       color: 'red',
       name: '収集家',
       copies: 3,
@@ -104,7 +104,7 @@ export const sampleTwoPiles: GameDef = {
     },
     {
       id: 'vault',
-      icon: '🔐',
+      icon: 'art:lock',
       color: 'purple',
       name: '金庫',
       copies: 3,
@@ -118,7 +118,7 @@ export const sampleTwoPiles: GameDef = {
     },
     {
       id: 'storyteller',
-      icon: '📜',
+      icon: 'art:scroll',
       color: 'purple',
       name: '語り部',
       copies: 2,

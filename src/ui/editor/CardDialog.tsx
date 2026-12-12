@@ -12,7 +12,8 @@ import {
   type GameDef,
 } from '../../engine';
 import { GameCard } from '../table/GameCard';
-import { ColorPicker, CounterSelect, EMOJI_CHOICES, Field, Stepper } from './fields';
+import { ART_CHOICES, ArtSvg, artIdFor } from '../table/art';
+import { ColorPicker, CounterSelect, Field, Stepper } from './fields';
 
 interface Props {
   def: GameDef;
@@ -233,35 +234,30 @@ function ArtField({ card, onChange }: { card: CardDef; onChange: (card: CardDef)
   };
 
   return (
-    <Field label="絵" hint="絵文字を選ぶか、自分の画像を使えます。画像は正方形に切り抜いて小さくします。">
-      <div className="emoji-grid" role="radiogroup" aria-label="絵文字">
-        {EMOJI_CHOICES.map((emoji) => (
-          <button
-            key={emoji}
-            type="button"
-            role="radio"
-            aria-checked={!card.image && card.icon === emoji}
-            className={!card.image && card.icon === emoji ? 'emoji is-on' : 'emoji'}
-            onClick={() => {
-              const { image: _old, ...rest } = card;
-              onChange({ ...rest, icon: emoji });
-            }}
-          >
-            {emoji}
-          </button>
-        ))}
+    <Field label="絵" hint="イラストを選ぶか、自分の画像を使えます。画像は正方形に切り抜いて小さくします。">
+      <div className="emoji-grid" role="radiogroup" aria-label="イラスト">
+        {ART_CHOICES.map((art) => {
+          const on = !card.image && artIdFor(card.icon) === art.id;
+          return (
+            <button
+              key={art.id}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              aria-label={art.label}
+              title={art.label}
+              className={on ? 'emoji is-on' : 'emoji'}
+              onClick={() => {
+                const { image: _old, ...rest } = card;
+                onChange({ ...rest, icon: `art:${art.id}` });
+              }}
+            >
+              <ArtSvg id={art.id} />
+            </button>
+          );
+        })}
       </div>
       <div className="sentence">
-        <label className="inline-label">
-          ほかの絵文字
-          <input
-            type="text"
-            className="emoji-input"
-            value={card.icon ?? ''}
-            maxLength={8}
-            onChange={(e) => onChange({ ...card, icon: e.target.value })}
-          />
-        </label>
         <button type="button" className="button is-small" onClick={() => fileRef.current?.click()}>
           画像を選ぶ
         </button>

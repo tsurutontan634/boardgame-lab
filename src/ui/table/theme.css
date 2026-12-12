@@ -6,6 +6,46 @@
   --gold: #d9b45a;
   --gold-deep: #a9832e;
   --gold-soft: rgba(217, 180, 90, 0.45);
+  /* カード名や卓の見出しに使う、丸くてぽってりした書体 */
+  --font-pop: 'Mochiy Pop One', 'Zen Maru Gothic', 'Hiragino Maru Gothic ProN', sans-serif;
+}
+
+/* ---------- イラスト（art.tsx） ---------- */
+
+/* 絵文字と同じく、文字の大きさに合わせて描く */
+.art-svg {
+  display: block;
+  width: 1.3em;
+  height: 1.3em;
+  overflow: visible;
+  filter: drop-shadow(0 1.5px 0 rgba(75, 52, 40, 0.16));
+}
+.manual-mark .art-svg,
+.mat-title .art-svg {
+  display: inline-block;
+  width: 1.15em;
+  height: 1.15em;
+  vertical-align: -0.22em;
+  filter: none;
+}
+.emoji .art-svg {
+  width: 1.45em;
+  height: 1.45em;
+}
+
+/* ---------- 書体 ---------- */
+
+.gcard-name,
+.mat-title,
+.round-plain,
+.round-track,
+.pass-title,
+.seat-name {
+  font-family: var(--font-pop);
+  font-weight: 400;
+}
+.gcard-name {
+  letter-spacing: 0.02em;
 }
 
 /* ---------- トークン ---------- */
@@ -95,6 +135,7 @@
   position: relative;
   background:
     radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.9), transparent 38%),
+    radial-gradient(circle, rgba(255, 255, 255, 0.6) 1.3px, transparent 1.8px) 0 0 / 9px 9px,
     radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--cc) 28%, #fff), color-mix(in srgb, var(--cc) 12%, #fffaf0) 70%);
   box-shadow:
     0 0 0 2px #fffdf7,
@@ -119,7 +160,6 @@
 }
 .gcard-name {
   color: color-mix(in srgb, var(--cc) 35%, var(--card-ink));
-  letter-spacing: 0.04em;
 }
 /* 効果の欄：やわらかい色の板にのせる */
 .gcard-effects {

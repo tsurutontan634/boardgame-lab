@@ -28,7 +28,7 @@ export function starterGame(id: string, name: string): GameDef {
       {
         id: 'c1',
         name: '畑',
-        icon: '🌾',
+        icon: 'art:wheat',
         color: 'green',
         copies: 8,
         tags: ['生産'],
@@ -37,7 +37,7 @@ export function starterGame(id: string, name: string): GameDef {
       {
         id: 'c2',
         name: '屋台',
-        icon: '🍡',
+        icon: 'art:dango',
         color: 'yellow',
         copies: 8,
         cost: { counter: 'n1', amount: 2 },
@@ -47,7 +47,7 @@ export function starterGame(id: string, name: string): GameDef {
       {
         id: 'c3',
         name: '塔',
-        icon: '🗼',
+        icon: 'art:tower',
         color: 'blue',
         copies: 6,
         cost: { counter: 'n1', amount: 4 },
@@ -81,7 +81,7 @@ export function newCard(def: GameDef): CardDef {
   return {
     id: freshId('c', allCardIds(def)),
     name: '新しいカード',
-    icon: '🃏',
+    icon: 'art:card',
     color: 'gray',
     copies: 3,
     effects: [],
@@ -94,7 +94,7 @@ export function newSpecial(def: GameDef): CardDef {
   return {
     id: freshId('s', allCardIds(def)),
     name: '新しい特殊カード',
-    icon: '✨',
+    icon: 'art:sparkle',
     color: 'yellow',
     copies: 1,
     effects: counter

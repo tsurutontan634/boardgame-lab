@@ -14,6 +14,7 @@ import {
   type GameDef,
   type ManualTodo,
 } from '../../engine';
+import { ArtSvg } from './art';
 import { GameCard } from './GameCard';
 import { CounterIcon, Meeple, playerColor } from './pieces';
 
@@ -482,7 +483,7 @@ export function HandPanel({ def, name, seat, counters, todo, onAdjust }: HandPan
   return (
     <section className={`mat hand p-${playerColor(seat)}`} aria-label={`${name}が手で処理する効果`}>
       <h2 className="mat-title">
-        <span aria-hidden="true">✋</span> 手で処理する効果
+        <ArtSvg id="hand" /> 手で処理する効果
         <span className="mat-count">{name}</span>
       </h2>
       {todo.length === 0 ? (

@@ -17,7 +17,7 @@ export const sampleVillage: GameDef = {
   cards: [
     {
       id: 'field',
-      icon: '🌾',
+      icon: 'art:wheat',
       color: 'green',
       name: '畑',
       copies: 6,
@@ -26,7 +26,7 @@ export const sampleVillage: GameDef = {
     },
     {
       id: 'market',
-      icon: '🛒',
+      icon: 'art:cart',
       color: 'green',
       name: '市場',
       copies: 4,
@@ -36,7 +36,7 @@ export const sampleVillage: GameDef = {
     },
     {
       id: 'peddler',
-      icon: '🎒',
+      icon: 'art:backpack',
       color: 'red',
       name: '行商人',
       copies: 3,
@@ -45,7 +45,7 @@ export const sampleVillage: GameDef = {
     },
     {
       id: 'workshop',
-      icon: '🔨',
+      icon: 'art:hammer',
       color: 'blue',
       name: '工房',
       copies: 4,
@@ -55,7 +55,7 @@ export const sampleVillage: GameDef = {
     },
     {
       id: 'trading-post',
-      icon: '💱',
+      icon: 'art:exchange',
       color: 'blue',
       name: '交易所',
       copies: 3,
@@ -67,7 +67,7 @@ export const sampleVillage: GameDef = {
     },
     {
       id: 'festival',
-      icon: '🏮',
+      icon: 'art:lantern',
       color: 'yellow',
       name: '祭り',
       copies: 4,
@@ -77,7 +77,7 @@ export const sampleVillage: GameDef = {
     },
     {
       id: 'monument',
-      icon: '🗿',
+      icon: 'art:monument',
       color: 'blue',
       name: '記念碑',
       copies: 3,
@@ -87,7 +87,7 @@ export const sampleVillage: GameDef = {
     },
     {
       id: 'collector',
-      icon: '🔍',
+      icon: 'art:magnifier',
       color: 'red',
       name: '収集家',
       copies: 3,
@@ -99,7 +99,7 @@ export const sampleVillage: GameDef = {
     },
     {
       id: 'vault',
-      icon: '🔐',
+      icon: 'art:lock',
       color: 'blue',
       name: '金庫',
       copies: 3,
@@ -114,7 +114,7 @@ export const sampleVillage: GameDef = {
     },
     {
       id: 'guild',
-      icon: '🤝',
+      icon: 'art:friends',
       color: 'red',
       name: '組合',
       copies: 3,

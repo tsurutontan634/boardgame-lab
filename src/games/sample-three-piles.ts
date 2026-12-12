@@ -17,7 +17,7 @@ export const sampleThreePiles: GameDef = {
   specials: [
     {
       id: 'expand',
-      icon: '🪟',
+      icon: 'art:window',
       color: 'orange',
       name: '拡張枠',
       copies: 4,
@@ -25,7 +25,7 @@ export const sampleThreePiles: GameDef = {
     },
     {
       id: 'purse',
-      icon: '👛',
+      icon: 'art:purse',
       color: 'yellow',
       name: '財布',
       copies: 4,
@@ -33,7 +33,7 @@ export const sampleThreePiles: GameDef = {
     },
     {
       id: 'monument',
-      icon: '🗿',
+      icon: 'art:monument',
       color: 'purple',
       name: '記念碑',
       copies: 4,
@@ -41,7 +41,7 @@ export const sampleThreePiles: GameDef = {
     },
     {
       id: 'exchange',
-      icon: '⚖️',
+      icon: 'art:scales',
       color: 'blue',
       name: '両替所',
       copies: 4,
@@ -49,7 +49,7 @@ export const sampleThreePiles: GameDef = {
     },
     {
       id: 'greedy',
-      icon: '🖐️',
+      icon: 'art:hand',
       color: 'green',
       name: '欲ばり',
       copies: 4,

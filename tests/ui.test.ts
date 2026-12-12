@@ -10,10 +10,21 @@ import { GameCard, MiniCard } from '../src/ui/table/GameCard';
 describe('カードの絵', () => {
   const field = sampleVillage.cards[0];
 
-  it('画像が決めてなければ、絵文字を出す', () => {
+  it('画像が決めてなければ、サイトのイラストを出す', () => {
     const html = renderToStaticMarkup(createElement(GameCard, { def: sampleVillage, card: field }));
-    expect(html).toContain('🌾');
+    expect(html).toContain('class="art-svg"');
     expect(html).not.toContain('<img');
+  });
+
+  it('これまでの絵文字で作ったカードも、対応するイラストで出す', () => {
+    const html = renderToStaticMarkup(createElement(GameCard, { def: sampleVillage, card: { ...field, icon: '🌾' } }));
+    expect(html).toContain('class="art-svg"');
+    expect(html).not.toContain('🌾');
+  });
+
+  it('イラストのない絵文字は、そのまま文字で出す', () => {
+    const html = renderToStaticMarkup(createElement(GameCard, { def: sampleVillage, card: { ...field, icon: '🚀' } }));
+    expect(html).toContain('🚀');
   });
 
   it('画像が決めてあれば、絵文字の代わりに画像を出す（大きいカードでも小さい札でも）', () => {

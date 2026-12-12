@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { timingLabel, type Action, type CardDef, type GameDef } from '../../engine';
+import { ArtSvg, artIdFor } from './art';
 import { CounterIcon } from './pieces';
 
 function signed(n: number): string {
@@ -11,8 +12,8 @@ function EffectBody({ def, action }: { def: GameDef; action: Action }) {
   if (action.type === 'manual') {
     return (
       <span className="manual-text">
-        <span className="manual-mark" aria-label="各自が手で処理する効果">
-          ✋
+        <span className="manual-mark" role="img" aria-label="各自が手で処理する効果">
+          <ArtSvg id="hand" />
         </span>
         {action.text.trim() || '（文章がまだありません）'}
       </span>
@@ -84,10 +85,15 @@ function groupByTiming(effects: CardDef['effects']): { when: CardDef['effects'][
   return groups;
 }
 
-/** カードの絵。画像が決めてあれば画像、なければ絵文字を出す。 */
+/**
+ * カードの絵。画像が決めてあれば画像、なければこのサイトのイラスト。
+ * 対応するイラストのない絵文字だけは、そのまま文字で出す。
+ */
 export function CardArt({ card }: { card: CardDef }) {
   if (card.image) return <img className="card-art-img" src={card.image} alt="" loading="lazy" />;
-  return <>{card.icon ?? '🃏'}</>;
+  const art = artIdFor(card.icon);
+  if (art) return <ArtSvg id={art} />;
+  return <>{card.icon}</>;
 }
 
 /** 表や一覧の中で、どのカードの話かを示すための小さな札。 */
