@@ -91,14 +91,16 @@ export function newCounter(def: GameDef): CounterDef {
 /** その数値が定義のどこで使われているか。人が読める言い方で返す。使われていなければ空。 */
 export function counterUses(def: GameDef, counterId: string): string[] {
   const uses: string[] = [];
-  for (const card of def.cards) {
-    if (card.cost?.counter === counterId) uses.push(`カード「${card.name}」のコスト`);
+  const specialIds = new Set((def.specials ?? []).map((c) => c.id));
+  for (const card of [...def.cards, ...(def.specials ?? [])]) {
+    const label = specialIds.has(card.id) ? '特殊カード' : 'カード';
+    if (card.cost?.counter === counterId) uses.push(`${label}「${card.name}」のコスト`);
     const inEffect = card.effects.some(({ action }) => {
-      if (action.type === 'manual') return false;
+      if (action.type === 'manual' || action.type === 'slot') return false;
       if (action.type === 'convert') return action.from === counterId || action.to === counterId;
       return action.counter === counterId || (action.amount.type === 'perCounter' && action.amount.counter === counterId);
     });
-    if (inEffect) uses.push(`カード「${card.name}」の効果`);
+    if (inEffect) uses.push(`${label}「${card.name}」の効果`);
   }
   if (def.phases.some((p) => p.type === 'choose' && p.pass?.counter === counterId)) uses.push('パスでもらえるもの');
   if (def.end.goals?.some((g) => g.counter === counterId)) uses.push('終わり方');

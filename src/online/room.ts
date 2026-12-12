@@ -9,19 +9,22 @@ import {
   addPlayersInPlace,
   adjustCounter,
   applyChoicesInPlace,
+  chosenCardId,
   createGame,
   isLegalChoice,
   usesEffectPile,
   usesPreview,
   usesManual,
+  usesSpecials,
 } from '../engine/engine';
-import type { Choice, GameDef, GameState } from '../engine/types';
+import type { CardInstance, Choice, GameDef, GameState } from '../engine/types';
 import {
   ROOM_LIMITS,
   type BoardEntry,
   type Counts,
   type LogLine,
   type Mine,
+  type OwnedCard,
   type Picks,
   type RoomPhase,
   type RoomSettings,
@@ -354,13 +357,17 @@ function advance(room: RoomState, ctx: Ctx): void {
   const counts = new Map<string, number>();
   let pass = 0;
   for (const choice of choices) {
-    if (choice.type === 'pass') pass++;
-    else counts.set(game.field[choice.fieldIndex], (counts.get(game.field[choice.fieldIndex]) ?? 0) + 1);
+    const cardId = chosenCardId(game, choice);
+    if (cardId === null) pass++;
+    else counts.set(cardId, (counts.get(cardId) ?? 0) + 1);
   }
   room.picks = {
     round: game.round,
-    // 場に同じカードが2枚出ていても、1つにまとめて数える
-    cards: [...new Set(game.field)].map((cardId) => ({ cardId, count: counts.get(cardId) ?? 0 })),
+    // 場に同じカードが2枚出ていても、1つにまとめて数える。表になっていた特殊カードも並べる
+    cards: [...new Set([...game.field, ...game.specialField])].map((cardId) => ({
+      cardId,
+      count: counts.get(cardId) ?? 0,
+    })),
     pass,
   };
 
@@ -442,6 +449,10 @@ function standings(def: GameDef, game: GameState): Standing[] {
   return result;
 }
 
+function owned(instances: readonly CardInstance[]): OwnedCard[] {
+  return instances.map((c) => ({ cardId: c.cardId, acquiredRound: c.acquiredRound }));
+}
+
 function toLine(entry: { round: number; player?: number; text: string }): LogLine {
   return entry.player === undefined
     ? { round: entry.round, text: entry.text }
@@ -472,6 +483,8 @@ function sharedGame(room: RoomState, ctx: Ctx): SharedGame | null {
         view.counters = { ...p.counters };
         if (room.before?.[seat]) view.before = room.before[seat];
         view.tableau = p.tableau.map((c) => ({ cardId: c.cardId, acquiredRound: c.acquiredRound }));
+        if (p.specials && p.specials.length > 0) view.specials = owned(p.specials);
+        if (p.slots) view.slots = p.slots;
       }
       return view;
     });
@@ -496,8 +509,14 @@ function sharedGame(room: RoomState, ctx: Ctx): SharedGame | null {
     deck: game.deck.length,
     discard: game.discard.length,
     effect: usesEffectPile(room.def)
-      ? { field: game.effectField.slice(), deck: game.effectDeck.length, discard: game.effectDiscard.length }
+      ? {
+          field: game.effectField.slice(),
+          deck: game.effectDeck.length,
+          discard: game.effectDiscard.length,
+          ...(game.effectExtra.length > 0 ? { extra: game.effectExtra.slice() } : null),
+        }
       : null,
+    ...(usesSpecials(room.def) ? { special: { field: game.specialField.slice(), deck: game.specialDeck.length } } : null),
     deadline: room.deadline,
     table,
     board,
@@ -547,6 +566,7 @@ export function youView(room: RoomState, memberId: string | null): You | null {
       counters: { ...p.counters },
       before: room.before?.[seat] ?? null,
       tableau: p.tableau.map((c) => ({ cardId: c.cardId, acquiredRound: c.acquiredRound })),
+      ...(usesSpecials(room.def) ? { specials: owned(p.specials ?? []), slots: p.slots ?? 0 } : null),
       choice: room.choices[seat] ?? null,
       rank: standing ? { rank: standing.rank, of: game.players.length } : null,
       log: game.log.filter((e) => e.player === seat).map(toLine),

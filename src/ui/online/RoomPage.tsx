@@ -3,7 +3,7 @@
 // 卓の見た目は一人回しと同じ部品（table/parts.tsx）を使う。
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { counterName, fieldOptions, getCard, usesManual, type Choice, type GameDef } from '../../engine';
+import { counterName, fieldOptions, getCard, sameChoice, usesManual, type Choice, type GameDef } from '../../engine';
 import {
   ROOM_LIMITS,
   cleanName,
@@ -414,9 +414,7 @@ interface TableProps {
 }
 
 function sameAs(a: Choice | null, b: Choice): boolean {
-  if (!a) return false;
-  if (a.type === 'pass' || b.type === 'pass') return a.type === b.type;
-  return a.fieldIndex === b.fieldIndex;
+  return a !== null && sameChoice(a, b);
 }
 
 function TableView({ def, shared, game, you, offset, send }: TableProps) {

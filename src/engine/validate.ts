@@ -66,8 +66,56 @@ export function validateDef(def: GameDef): Issue[] {
     for (const effect of card.effects) checkAction(where, card.name, effect.action);
   }
 
+  // --- 特殊カード ---
+  const specials = def.specials ?? [];
+  const hasSpecialPhase = def.phases.some((p) => p.type === 'special');
+  const cardIds = new Set(def.cards.map((c) => c.id));
+  findDuplicates(specials.map((c) => c.id)).forEach((id) =>
+    error(`specials.${id}`, `特殊カード「${id}」が2回定義されています。`),
+  );
+  for (const card of specials) {
+    const where = `specials.${card.id}`;
+    if (cardIds.has(card.id)) error(where, `特殊カード「${card.id}」が、ふつうのカードと同じ番号になっています。`);
+    if (card.name.trim() === '') warning(where, '名前が空の特殊カードがあります。');
+    if (card.copies < 0) error(where, `特殊カード「${card.name}」の枚数がマイナスです。`);
+    if (card.copies > LIMITS.copies) error(where, `特殊カード「${card.name}」の枚数は${LIMITS.copies}枚までにしてください。`);
+    if (card.cost) {
+      checkCounter(where, card.cost.counter);
+      if (card.cost.amount < 0) error(where, `特殊カード「${card.name}」のコストがマイナスです。`);
+    }
+    if (card.effects.length === 0) warning(where, `特殊カード「${card.name}」には効果がありません。`);
+    for (const effect of card.effects) {
+      checkAction(where, card.name, effect.action);
+      if (effect.when === 'onReveal') {
+        warning(where, `特殊カード「${card.name}」の「効果の山から出たとき」の効果は出ません（特殊カードは効果の山に入りません）。`);
+      }
+    }
+  }
+  const specialTotal = specials.reduce((sum, c) => sum + Math.max(0, c.copies), 0);
+  if (hasSpecialPhase && specialTotal === 0) {
+    warning('specials', '特殊カードを表にするフェーズがありますが、特殊カードが1枚もありません。');
+  }
+  if (!hasSpecialPhase && specialTotal > 0) {
+    warning('specials', '特殊カードがありますが、特殊カードを表にするフェーズがありません。特殊カードは出ません。');
+  }
+
+  // --- 拡張枠 ---
+  for (const card of [...def.cards, ...specials]) {
+    const where = `${cardIds.has(card.id) ? 'cards' : 'specials'}.${card.id}`;
+    for (const effect of card.effects) {
+      if (effect.action.type !== 'slot') continue;
+      if (effect.when !== 'onAcquire') {
+        warning(where, `「${card.name}」の「拡張枠を増やす」が「選んだとき」以外になっています。効果が出るたびに枠が1つずつ増えます。`);
+      }
+    }
+  }
+
   function checkAction(where: string, cardName: string, action: Action) {
-    if (action.type === 'manual') {
+    if (action.type === 'slot') {
+      if (!def.phases.some((p) => p.type === 'trigger')) {
+        warning(where, `「${cardName}」は効果の山の拡張枠を増やしますが、効果の山をめくるフェーズがありません。`);
+      }
+    } else if (action.type === 'manual') {
       if (action.text.trim() === '') error(where, `「${cardName}」の、文章で書く効果が空です。`);
       if (action.text.length > LIMITS.manualText) {
         error(where, `「${cardName}」の、文章で書く効果は${LIMITS.manualText}文字までにしてください。`);
@@ -150,7 +198,9 @@ export function validateDef(def: GameDef): Issue[] {
     warning('phases', '場を公開する前に選ぶ順番になっています。1ラウンド目は場が空のまま選ぶことになります。');
   }
 
-  const needsResolve = def.cards.some((c) => c.effects.some((e) => e.when === 'everyRound' || e.when === 'onceNext'));
+  const needsResolve = [...def.cards, ...specials].some((c) =>
+    c.effects.some((e) => e.when === 'everyRound' || e.when === 'onceNext'),
+  );
   if (needsResolve && !hasResolve) {
     warning('phases', '「毎ラウンド」「次に1回だけ」の効果を持つカードがありますが、効果を処理するフェーズがありません。');
   }
@@ -216,14 +266,16 @@ export function validateDef(def: GameDef): Issue[] {
   for (const phase of def.phases) {
     if (phase.type === 'choose' && phase.pass && phase.pass.amount > 0) sources.add(phase.pass.counter);
   }
-  for (const card of def.cards) {
+  for (const card of [...def.cards, ...specials]) {
     for (const effect of card.effects) {
       const a = effect.action;
       if (a.type === 'gain' && a.amount.value > 0) sources.add(a.counter);
       if (a.type === 'convert' && a.toAmount > 0) sources.add(a.to);
     }
   }
-  const costCounters = new Set(def.cards.filter((c) => c.cost && c.cost.amount > 0).map((c) => c.cost!.counter));
+  const costCounters = new Set(
+    [...def.cards, ...specials].filter((c) => c.cost && c.cost.amount > 0).map((c) => c.cost!.counter),
+  );
   // 文章で書いた効果があるゲームでは、手で数値を増やせるので、この指摘は出さない
   const byHand = usesManual(def);
   for (const id of costCounters) {

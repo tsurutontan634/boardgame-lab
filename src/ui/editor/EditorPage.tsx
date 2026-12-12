@@ -490,6 +490,7 @@ const PHASE_HELP: Record<PhaseDef['type'], string> = {
   resolve: '各自が持っているカードの効果を処理する',
   trigger: '選ぶ山とは別の「効果の山」をめくる。出たカードを選んでいた人だけが効果を得る',
   clear: '場に出ているカードを片づける。効果の山を使うゲームでは、効果の山の捨て札に加わる',
+  special: '特殊カードの山から1枚を表にする。全員が選ぶとき、場のカードの代わりに選べる',
 };
 
 /** 足すときの並び順と、足した直後の中身。 */
@@ -499,6 +500,7 @@ const NEW_PHASE: Record<PhaseDef['type'], PhaseDef> = {
   resolve: { type: 'resolve' },
   trigger: { type: 'trigger', count: 1, grow: 1, stack: DEFAULT_STACK },
   clear: { type: 'clear' },
+  special: { type: 'special' },
 };
 
 type CountPhase = Extract<PhaseDef, { type: 'reveal' | 'trigger' }>;

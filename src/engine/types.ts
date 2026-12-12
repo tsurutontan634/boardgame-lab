@@ -23,6 +23,13 @@ export interface GameDef {
   counters: CounterDef[];
   /** 共通の山札に入るカード。 */
   cards: CardDef[];
+  /**
+   * 特殊カード。選ぶ山とは別の「特殊カードの山」に入る。
+   * 「特殊カードを表にする」フェーズで毎ラウンド1枚表になり、各自は場の1枚か特殊カードのどちらか1つを選ぶ。
+   * 選んだ人だけが、その特殊カードを持ち、効果を得る。表にした特殊カードは、ラウンドの終わりにゲームから除く。
+   * id は cards と重ならないようにする。
+   */
+  specials?: CardDef[];
   deck: {
     /**
      * 山札が足りなくなったとき：捨て札を切り直す / ゲームを終了する / 出せるぶんだけ出して続ける。
@@ -115,7 +122,13 @@ export type Action =
    * 文章で書いた効果。サイトは文章を見せるだけで、数値は各自が手で動かす。
    * 部品にない効果を、まず試すためのもの。ボットのテストでは「何も起きない効果」として扱う。
    */
-  | { type: 'manual'; text: string };
+  | { type: 'manual'; text: string }
+  /**
+   * 効果の山の「拡張枠」を1つ増やす。拡張枠1つにつき、効果の山をめくるたびに1枚余分にめくって別の枠に置く。
+   * 別の枠のカードの効果を得るのは、拡張枠を持っていて、かつそのカードを選んでいた人だけ
+   * （拡張枠を2つ持つ人は、別の枠の2枚目まで）。おもに特殊カードに使う。
+   */
+  | { type: 'slot' };
 
 /** 効果の「どれだけ」。 */
 export type Amount =
@@ -139,8 +152,13 @@ export type PhaseDef =
    * （選ばれたかどうかにかかわらず、場に出たカードがすべて効果の山に加わっていく）。
    */
   | { type: 'trigger'; count: number; grow?: number; max?: number; stack?: StackRule }
-  /** 場のカードと、効果の山から出ていたカードを片づける。 */
+  /** 場のカードと、効果の山から出ていたカードを片づける。表になっていた特殊カードは、ゲームから除く。 */
   | { type: 'clear' }
+  /**
+   * 特殊カードの山から1枚を表にする（前に表になっていたものは、ゲームから除く）。
+   * 表になった特殊カードは、次の「全員が同時に選ぶ」で、場のカードの代わりに選べる。
+   */
+  | { type: 'special' }
   /** 各自の場のカードの「毎ラウンド」「次に1回だけ」の効果を処理する。 */
   | { type: 'resolve' }
   /**
@@ -185,7 +203,8 @@ export interface CardInstance {
   onceDone: boolean;
 }
 
-export type Choice = { type: 'take'; fieldIndex: number } | { type: 'pass' };
+/** take: 場の何番目を選ぶ / special: 表になっている特殊カードの何番目を選ぶ / pass: 選ばない。 */
+export type Choice = { type: 'take'; fieldIndex: number } | { type: 'special'; index: number } | { type: 'pass' };
 
 export interface PlayerState {
   id: string;
@@ -193,6 +212,10 @@ export interface PlayerState {
   counters: Record<string, number>;
   /** 自分の場（選んだカード）。 */
   tableau: CardInstance[];
+  /** 持っている特殊カード。特殊カードを使わないゲームでは省く。 */
+  specials?: CardInstance[];
+  /** 効果の山の拡張枠の数。0 なら省く。 */
+  slots?: number;
   /** このラウンドの選択。全員そろうまで他の人には見せない。 */
   choice: Choice | null;
   /** 手で処理する効果のうち、前に選んでからいままでに出たもの。画面で「やること」として見せる。 */
@@ -244,6 +267,17 @@ export interface GameState {
   /** 効果の山からめくられて、いま表になっているカード。 */
   effectField: string[];
   effectDiscard: string[];
+  /** 拡張枠に置かれた、効果の山のカード。並びの1枚目が拡張枠1つ目、2枚目が2つ目。 */
+  effectExtra: string[];
+  /** 特殊カードの山。使わないゲームでは空のまま。表にして除いたカードは戻らない。 */
+  specialDeck: string[];
+  /** いま表になっている特殊カード。 */
+  specialField: string[];
+  /**
+   * これまでに表になった、拡張枠を増やす特殊カードの数。
+   * 紙で遊ぶとき（サイトが誰の持ち物も知らないとき）は、出た拡張枠は誰かが選んでいるものとして、この数だけ余分にめくる。
+   */
+  slotsShown: number;
   players: PlayerState[];
   status: 'playing' | 'ended';
   /** 終わった理由（人が読む文）。 */

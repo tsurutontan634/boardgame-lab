@@ -30,6 +30,8 @@ export const LIMITS = {
   counters: 8,
   /** カードの種類。 */
   cardKinds: 60,
+  /** 特殊カードの種類。 */
+  specialKinds: 60,
   /** 1種類あたりの枚数。 */
   copies: 99,
   /** コスト、効果の量、最初に持つ数。 */
@@ -136,6 +138,7 @@ function action(value: unknown, what: string): Action {
   if (a.type === 'manual') {
     return { type: 'manual', text: text(a.text, what, LIMITS.manualText) };
   }
+  if (a.type === 'slot') return { type: 'slot' };
   return fail(what);
 }
 
@@ -193,6 +196,8 @@ function phase(value: unknown): PhaseDef {
     }
     case 'clear':
       return { type: 'clear' };
+    case 'special':
+      return { type: 'special' };
     case 'resolve':
       return { type: 'resolve' };
     case 'choose': {
@@ -261,6 +266,10 @@ export function parseGameDef(value: unknown): ParseResult {
       end: {},
       victory: { counter: id(victory.counter, '勝敗') },
     };
+    if (d.specials !== undefined) {
+      const specials = list(d.specials, '特殊カード', 200).map(card);
+      if (specials.length > 0) def.specials = specials;
+    }
     if (end.rounds !== undefined) def.end.rounds = int(end.rounds, '終了条件');
     const goals = endGoals(end);
     if (goals.length > 0) def.end.goals = goals;

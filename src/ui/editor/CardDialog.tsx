@@ -313,7 +313,9 @@ function EffectEditor({ def, effect, tags, onChange, onRemove }: EffectEditorPro
         ? { type: 'gain', counter: first, amount: { type: 'fixed', value: 1 } }
         : kind === 'convert'
           ? { type: 'convert', from: first, fromAmount: 1, to: second, toAmount: 1 }
-          : { type: 'manual', text: '' },
+          : kind === 'slot'
+            ? { type: 'slot' }
+            : { type: 'manual', text: '' },
     );
   };
 
@@ -339,11 +341,17 @@ function EffectEditor({ def, effect, tags, onChange, onRemove }: EffectEditorPro
             <option value="gain">数値を増やす・減らす</option>
             <option value="convert">数値を払って、別の数値を得る</option>
             <option value="manual">文章で書く（各自が手で処理する）</option>
+            <option value="slot">効果の山の拡張枠を1つ増やす</option>
           </select>
         </label>
       </div>
 
-      {action.type === 'manual' ? (
+      {action.type === 'slot' ? (
+        <p className="option-help">
+          効果の山をめくるたびに、拡張枠の数だけ余分にめくって別の枠に置きます。別の枠のカードの効果を得るのは、拡張枠を持っていて、
+          かつそのカードを選んでいた人だけです。「いつ」は「選んだとき」にしてください。
+        </p>
+      ) : action.type === 'manual' ? (
         <div className="manual-editor">
           <label className="slot is-wide">
             <span className="slot-name">効果の文章</span>

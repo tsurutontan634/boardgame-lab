@@ -45,6 +45,7 @@ export function getCard(def: GameDef, cardId: string): CardDef {
   if (!index) {
     index = new Map();
     for (const c of def.cards) if (!index.has(c.id)) index.set(c.id, c);
+    for (const c of def.specials ?? []) if (!index.has(c.id)) index.set(c.id, c);
     cardIndexes.set(def, index);
   }
   const card = index.get(cardId);
@@ -70,7 +71,22 @@ export function usesEffectPile(def: GameDef): boolean {
 
 /** 手で処理する効果（文章で書いた効果）のカードがあるか。あるゲームでは、各自が数値を手で動かせる。 */
 export function usesManual(def: GameDef): boolean {
-  return def.cards.some((c) => c.copies > 0 && c.effects.some((e) => e.action.type === 'manual'));
+  return [...def.cards, ...specialCards(def)].some((c) => c.copies > 0 && c.effects.some((e) => e.action.type === 'manual'));
+}
+
+/** 特殊カード（山に入るもの）。特殊カードを表にするフェーズがなければ、特殊カードは使われない。 */
+export function specialCards(def: GameDef): CardDef[] {
+  return def.phases.some((p) => p.type === 'special') ? (def.specials ?? []) : [];
+}
+
+/** 特殊カードの山を使うゲームか。 */
+export function usesSpecials(def: GameDef): boolean {
+  return specialCards(def).some((c) => c.copies > 0);
+}
+
+/** 拡張枠を増やす効果を持つカードか。 */
+export function givesSlot(card: CardDef): boolean {
+  return card.effects.some((e) => e.action.type === 'slot');
 }
 
 /** 場を公開するフェーズのうち、流れの中で最初のもの。なければ null。 */
@@ -111,20 +127,16 @@ export function createGame(
   seed: number,
   options: CreateOptions = {},
 ): GameState {
-  const cards: string[] = [];
-  for (const card of def.cards) {
-    for (let i = 0; i < card.copies; i++) cards.push(card.id);
-  }
-  const shuffled = shuffle(cards, seed | 0);
+  const piles = shufflePiles(def, seed);
 
   const state: GameState = {
     defId: def.id,
     seed,
-    rng: shuffled.state,
+    rng: piles.rng,
     round: 1,
     phaseIndex: 0,
     awaiting: null,
-    deck: shuffled.items,
+    deck: piles.deck,
     field: [],
     upcoming: [],
     upcomingFor: null,
@@ -132,6 +144,10 @@ export function createGame(
     effectDeck: [],
     effectField: [],
     effectDiscard: [],
+    effectExtra: [],
+    specialDeck: piles.specialDeck,
+    specialField: [],
+    slotsShown: 0,
     players: playerNames.map((name, i) => ({
       id: `p${i + 1}`,
       name,
@@ -149,6 +165,25 @@ export function createGame(
   if (options.quiet) state.quiet = true;
   run(def, state);
   return state;
+}
+
+/**
+ * 選ぶ山と特殊カードの山を切る。特殊カードを使わないゲームでは、選ぶ山だけを切る
+ * （前の版と同じ seed なら同じ並びになるように、乱数の使い方を変えない）。
+ */
+function shufflePiles(def: GameDef, seed: number): { deck: string[]; specialDeck: string[]; rng: number } {
+  const cards: string[] = [];
+  for (const card of def.cards) {
+    for (let i = 0; i < card.copies; i++) cards.push(card.id);
+  }
+  const shuffled = shuffle(cards, seed | 0);
+  const specials: string[] = [];
+  for (const card of specialCards(def)) {
+    for (let i = 0; i < card.copies; i++) specials.push(card.id);
+  }
+  if (specials.length === 0) return { deck: shuffled.items, specialDeck: [], rng: shuffled.state };
+  const special = shuffle(specials, shuffled.state);
+  return { deck: shuffled.items, specialDeck: special.items, rng: special.state };
 }
 
 /**
@@ -178,6 +213,10 @@ export function upgradeState(s: GameState): GameState {
   s.effectDeck ??= [];
   s.effectField ??= [];
   s.effectDiscard ??= [];
+  s.effectExtra ??= [];
+  s.specialDeck ??= [];
+  s.specialField ??= [];
+  s.slotsShown ??= 0;
   return s;
 }
 
@@ -192,6 +231,9 @@ export function cloneState(s: GameState): GameState {
     effectDeck: s.effectDeck.slice(),
     effectField: s.effectField.slice(),
     effectDiscard: s.effectDiscard.slice(),
+    effectExtra: s.effectExtra.slice(),
+    specialDeck: s.specialDeck.slice(),
+    specialField: s.specialField.slice(),
     players: s.players.map(clonePlayer),
     ranking: s.ranking ? s.ranking.map((r) => ({ ...r })) : null,
     // 記録の1行1行は書き換えないので、並びだけ写す
@@ -204,6 +246,7 @@ function clonePlayer(p: PlayerState): PlayerState {
     ...p,
     counters: { ...p.counters },
     tableau: p.tableau.map((inst) => ({ ...inst })),
+    ...(p.specials ? { specials: p.specials.map((inst) => ({ ...inst })) } : null),
     choice: p.choice ? { ...p.choice } : null,
     ...(p.todo ? { todo: p.todo.map((t) => ({ ...t })) } : null),
   };
@@ -225,21 +268,39 @@ export interface ChoiceOption {
 /** そのプレイヤーがいま選べるもの。選べない候補も理由つきで返す。 */
 export function choiceOptions(def: GameDef, state: GameState, player: number): ChoiceOption[] {
   if (state.status !== 'playing' || state.awaiting !== 'choices') return [];
-  return fieldOptions(def, state.field, state.players[player].counters);
+  return fieldOptions(def, state.field, state.players[player].counters, state.specialField);
 }
 
 /**
- * 場と手持ちの数値だけから、選べるものを求める。
+ * 場（と表になっている特殊カード）と手持ちの数値だけから、選べるものを求める。
  * オンライン対戦では、各自の端末にはゲーム全体の状態を送らないので、こちらを使う。
+ * 並びは、場のカード → 特殊カード → パス。
  */
-export function fieldOptions(def: GameDef, field: readonly string[], counters: Record<string, number>): ChoiceOption[] {
+export function fieldOptions(
+  def: GameDef,
+  field: readonly string[],
+  counters: Record<string, number>,
+  specials: readonly string[] = [],
+): ChoiceOption[] {
   const options: ChoiceOption[] = field.map((cardId, fieldIndex) => {
     const card = getCard(def, cardId);
     const reason = cannotAfford(def, counters, card);
     return { choice: { type: 'take', fieldIndex }, card, legal: reason === null, reason };
   });
+  specials.forEach((cardId, index) => {
+    const card = getCard(def, cardId);
+    const reason = cannotAfford(def, counters, card);
+    options.push({ choice: { type: 'special', index }, card, legal: reason === null, reason });
+  });
   options.push({ choice: { type: 'pass' }, card: null, legal: true, reason: null });
   return options;
+}
+
+/** 選んだもののカード。パスなら null。場や特殊カードの並びにないものを指していても null。 */
+export function chosenCardId(state: Pick<GameState, 'field' | 'specialField'>, choice: Choice): string | null {
+  if (choice.type === 'pass') return null;
+  const cardId = choice.type === 'take' ? state.field[choice.fieldIndex] : state.specialField[choice.index];
+  return cardId ?? null;
 }
 
 export function isLegalChoice(def: GameDef, state: GameState, player: number, choice: Choice): boolean {
@@ -247,14 +308,16 @@ export function isLegalChoice(def: GameDef, state: GameState, player: number, ch
   const p = state.players[player];
   if (!p) return false;
   if (choice.type === 'pass') return true;
-  const cardId = state.field[choice.fieldIndex];
-  if (cardId === undefined) return false;
+  const cardId = chosenCardId(state, choice);
+  if (cardId === null) return false;
   return canAfford(p, getCard(def, cardId));
 }
 
 export function sameChoice(a: Choice, b: Choice): boolean {
-  if (a.type === 'pass' || b.type === 'pass') return a.type === b.type;
-  return a.fieldIndex === b.fieldIndex;
+  if (a.type !== b.type) return false;
+  if (a.type === 'take' && b.type === 'take') return a.fieldIndex === b.fieldIndex;
+  if (a.type === 'special' && b.type === 'special') return a.index === b.index;
+  return true;
 }
 
 /** 選択を記録する。全員がそろうまでゲームは進まない。 */
@@ -358,13 +421,15 @@ function resolveInPlace(
         log(s, pi, () => 'パス');
       }
     } else {
-      const card = getCard(def, s.field[choice.fieldIndex]);
+      const card = getCard(def, chosenCardId(s, choice)!);
+      const special = choice.type === 'special';
+      const what = special ? `特殊カード「${card.name}」` : `「${card.name}」`;
       const cost = card.cost;
       if (cost && cost.amount > 0) {
         addCounter(p, cost.counter, -cost.amount);
-        log(s, pi, () => `「${card.name}」を選ぶ（${counterName(def, cost.counter)} ${signed(-cost.amount)}）`);
+        log(s, pi, () => `${what}を選ぶ（${counterName(def, cost.counter)} ${signed(-cost.amount)}）`);
       } else {
-        log(s, pi, () => `「${card.name}」を選ぶ`);
+        log(s, pi, () => `${what}を選ぶ`);
       }
       const instance: CardInstance = {
         uid: s.nextUid++,
@@ -372,7 +437,8 @@ function resolveInPlace(
         acquiredRound: s.round,
         onceDone: false,
       };
-      p.tableau.push(instance);
+      if (special) (p.specials ??= []).push(instance);
+      else p.tableau.push(instance);
       for (const effect of card.effects) {
         if (effect.when === 'onAcquire') applyAction(def, s, pi, card, effect.action, obs);
       }
@@ -404,6 +470,11 @@ function run(def: GameDef, s: GameState, obs?: Observer): void {
       case 'clear':
         clearField(def, s);
         clearEffectField(s);
+        clearSpecialField(def, s);
+        s.phaseIndex++;
+        break;
+      case 'special':
+        doSpecial(def, s);
         s.phaseIndex++;
         break;
       case 'resolve':
@@ -411,7 +482,7 @@ function run(def: GameDef, s: GameState, obs?: Observer): void {
         s.phaseIndex++;
         break;
       case 'choose':
-        if (s.field.length === 0) {
+        if (s.field.length === 0 && s.specialField.length === 0) {
           // 選べるカードが1枚もないときは、全員がパスしたものとして先へ進む
           passAll(def, s, phase);
           s.phaseIndex++;
@@ -441,11 +512,37 @@ function clearField(def: GameDef, s: GameState): void {
   s.field = [];
 }
 
-/** 効果の山から出ていたカードを、効果の山の捨て札へ片づける。 */
+/** 効果の山から出ていたカード（拡張枠のものも）を、効果の山の捨て札へ片づける。 */
 function clearEffectField(s: GameState): void {
-  if (s.effectField.length === 0) return;
-  s.effectDiscard.push(...s.effectField);
-  s.effectField = [];
+  if (s.effectField.length > 0) {
+    s.effectDiscard.push(...s.effectField);
+    s.effectField = [];
+  }
+  if (s.effectExtra.length > 0) {
+    s.effectDiscard.push(...s.effectExtra);
+    s.effectExtra = [];
+  }
+}
+
+/** 表になっていた特殊カードを、ゲームから除く（選んだ人の持ち物は残る）。 */
+function clearSpecialField(def: GameDef, s: GameState): void {
+  if (s.specialField.length === 0) return;
+  const removed = s.specialField;
+  s.specialField = [];
+  log(s, undefined, () => `特殊カード${cardNames(def, removed)}をゲームから除いた`);
+}
+
+/** 特殊カードの山から1枚を表にする。山がなくなっていたら、もう出さない。 */
+function doSpecial(def: GameDef, s: GameState): void {
+  clearSpecialField(def, s);
+  const cardId = s.specialDeck.pop();
+  if (cardId === undefined) {
+    log(s, undefined, () => '特殊カードの山がなくなったので、特殊カードは出ない');
+    return;
+  }
+  s.specialField = [cardId];
+  if (givesSlot(getCard(def, cardId))) s.slotsShown++;
+  log(s, undefined, () => `特殊カードを表にする：${cardNames(def, s.specialField)}`);
 }
 
 /** 山札から count 枚めくる。足りなければ、設定に従って捨て札を切り直すか、めくれるぶんだけにする。 */
@@ -530,38 +627,60 @@ function doTrigger(
 
   const count = revealCount(phase, s.round);
   for (let i = 0; i < count; i++) {
-    if (s.effectDeck.length === 0) {
-      if (s.effectDiscard.length === 0) break;
-      const shuffled = shuffle(s.effectDiscard, s.rng);
-      s.effectDeck = shuffled.items;
-      s.rng = shuffled.state;
-      s.effectDiscard = [];
-      log(s, undefined, () => '効果の山が尽きたので、効果の山の捨て札を切り直した');
-    }
-    s.effectField.push(s.effectDeck.pop()!);
+    const cardId = drawEffect(s);
+    if (cardId === null) break;
+    s.effectField.push(cardId);
   }
-
   log(s, undefined, () => {
     const names = cardNames(def, s.effectField);
     return names ? `効果の山から：${names}` : '効果の山には、まだめくれるカードがない';
   });
 
+  // 拡張枠のぶん、余分にめくって別の枠に置く。
+  // 卓にプレイヤーがいない（紙で遊ぶ）ときは、これまでに出た拡張枠を誰かが選んでいるものとしてめくる。
+  const extra =
+    s.players.length > 0 ? Math.max(0, ...s.players.map((p) => p.slots ?? 0)) : s.slotsShown;
+  for (let i = 0; i < Math.min(extra, REVEAL_CAP); i++) {
+    const cardId = drawEffect(s);
+    if (cardId === null) break;
+    s.effectExtra.push(cardId);
+  }
+  if (s.effectExtra.length > 0) log(s, undefined, () => `拡張枠に：${cardNames(def, s.effectExtra)}`);
+
   const stack = phase.stack ?? DEFAULT_STACK;
-  // 同じカードが、このフェーズで何枚目に出たか
+  // 同じカードが、このフェーズで何枚目に出たか。拡張枠のカードは、ふつうの枠のあとに出たものとして数える
+  // （ふつうの枠と拡張枠は同時にめくったものとして扱い、効果はまとめて出す）。
   const nth = new Map<string, number>();
-  for (const cardId of s.effectField) {
+  const all = [...s.effectField, ...s.effectExtra];
+  all.forEach((cardId, i) => {
     const k = (nth.get(cardId) ?? 0) + 1;
     nth.set(cardId, k);
     const card = getCard(def, cardId);
     const effects = card.effects.filter((e) => e.when === 'onReveal');
-    if (effects.length === 0) continue;
+    if (effects.length === 0) return;
+    // 拡張枠の何番目か（ふつうの枠なら 0）。その数以上の拡張枠を持つ人だけが効果を得る
+    const slot = i < s.effectField.length ? 0 : i - s.effectField.length + 1;
     s.players.forEach((p, pi) => {
+      if ((p.slots ?? 0) < slot) return;
       const times = triggerTimes(stack, countOwned(p, cardId), k);
       for (let t = 0; t < times; t++) {
         for (const effect of effects) applyAction(def, s, pi, card, effect.action, obs);
       }
     });
+  });
+}
+
+/** 効果の山から1枚めくる。尽きていたら捨て札を切り直す。どちらも空なら null。 */
+function drawEffect(s: GameState): string | null {
+  if (s.effectDeck.length === 0) {
+    if (s.effectDiscard.length === 0) return null;
+    const shuffled = shuffle(s.effectDiscard, s.rng);
+    s.effectDeck = shuffled.items;
+    s.rng = shuffled.state;
+    s.effectDiscard = [];
+    log(s, undefined, () => '効果の山が尽きたので、効果の山の捨て札を切り直した');
   }
+  return s.effectDeck.pop()!;
 }
 
 /** そのカードを何回選んでいるか。 */
@@ -587,9 +706,14 @@ export function triggerTimes(stack: StackRule, owned: number, k: number): number
   }
 }
 
+/** 自分の場のカードと、持っている特殊カード。効果を処理するときは、この順に見る。 */
+function ownedInstances(p: PlayerState): CardInstance[] {
+  return p.specials && p.specials.length > 0 ? [...p.tableau, ...p.specials] : p.tableau;
+}
+
 function doResolve(def: GameDef, s: GameState, obs?: Observer): void {
   s.players.forEach((p, pi) => {
-    for (const instance of p.tableau) {
+    for (const instance of ownedInstances(p)) {
       const card = getCard(def, instance.cardId);
       for (const effect of card.effects) {
         const fires = effect.when === 'everyRound' || (effect.when === 'onceNext' && !instance.onceDone);
@@ -639,7 +763,7 @@ function endOfRound(def: GameDef, s: GameState, obs?: Observer): void {
 /** 各自の場のカードの「ゲーム終了時」の効果を処理する。 */
 function applyGameEndEffects(def: GameDef, s: GameState, obs?: Observer): void {
   s.players.forEach((p, pi) => {
-    for (const instance of p.tableau) {
+    for (const instance of ownedInstances(p)) {
       const card = getCard(def, instance.cardId);
       for (const effect of card.effects) {
         if (effect.when === 'gameEnd') applyAction(def, s, pi, card, effect.action, obs);
@@ -730,19 +854,15 @@ export function isShownStep(phase: PhaseDef): boolean {
 
 /** プレイヤーのいない卓を用意する。山を切るだけで、まだ何もめくらない。 */
 export function createTable(def: GameDef, seed: number): GameState {
-  const cards: string[] = [];
-  for (const card of def.cards) {
-    for (let i = 0; i < card.copies; i++) cards.push(card.id);
-  }
-  const shuffled = shuffle(cards, seed | 0);
+  const piles = shufflePiles(def, seed);
   return {
     defId: def.id,
     seed,
-    rng: shuffled.state,
+    rng: piles.rng,
     round: 1,
     phaseIndex: 0,
     awaiting: null,
-    deck: shuffled.items,
+    deck: piles.deck,
     field: [],
     upcoming: [],
     upcomingFor: null,
@@ -750,6 +870,10 @@ export function createTable(def: GameDef, seed: number): GameState {
     effectDeck: [],
     effectField: [],
     effectDiscard: [],
+    effectExtra: [],
+    specialDeck: piles.specialDeck,
+    specialField: [],
+    slotsShown: 0,
     players: [],
     status: 'playing',
     endReason: null,
@@ -800,6 +924,10 @@ export function stepTable(def: GameDef, state: GameState): TableProgress {
       case 'clear':
         clearField(def, s);
         clearEffectField(s);
+        clearSpecialField(def, s);
+        break;
+      case 'special':
+        doSpecial(def, s);
         break;
       case 'resolve':
       case 'choose':
@@ -844,6 +972,12 @@ function applyAction(
   obs?: Observer,
 ): void {
   const p = s.players[pi];
+  if (action.type === 'slot') {
+    p.slots = (p.slots ?? 0) + 1;
+    obs?.attempt?.(pi, card.id, true);
+    log(s, pi, () => `${card.name}：効果の山の拡張枠が${p.slots}つになった`);
+    return;
+  }
   if (action.type === 'manual') {
     // サイトは数えない。本人の「やること」に足して、画面で見せる
     if (!s.quiet) {

@@ -96,6 +96,9 @@ export interface SeatView {
   /** 直前の処理の前の数値。増減の表示に使う。 */
   before?: Record<string, number>;
   tableau?: OwnedCard[];
+  /** 持っている特殊カードと、効果の山の拡張枠の数（特殊カードや拡張枠を使うゲームで、見せる設定のときだけ入る）。 */
+  specials?: OwnedCard[];
+  slots?: number;
 }
 
 export interface BoardEntry {
@@ -131,8 +134,13 @@ export interface SharedGame {
   upcoming?: string[];
   deck: number;
   discard: number;
-  /** 効果の山を使うゲームのときだけ入る。いま表になっているカードと、山・捨て札の枚数。 */
-  effect: { field: string[]; deck: number; discard: number } | null;
+  /**
+   * 効果の山を使うゲームのときだけ入る。いま表になっているカードと、山・捨て札の枚数。
+   * extra は拡張枠に置かれたカード（拡張枠のあるときだけ）。
+   */
+  effect: { field: string[]; deck: number; discard: number; extra?: string[] } | null;
+  /** 特殊カードの山を使うゲームのときだけ入る。いま表になっている特殊カードと、山の残り枚数。 */
+  special?: { field: string[]; deck: number };
   /** 締め切りの時刻（ミリ秒）。制限なしは null。 */
   deadline: number | null;
   /** 全員の席。大人数のときは null。 */
@@ -170,6 +178,9 @@ export interface Mine {
   counters: Record<string, number>;
   before: Record<string, number> | null;
   tableau: OwnedCard[];
+  /** 持っている特殊カードと、効果の山の拡張枠の数（特殊カードを使うゲームのときだけ入る）。 */
+  specials?: OwnedCard[];
+  slots?: number;
   choice: Choice | null;
   /** いまの順位。見せない設定のあいだは null。 */
   rank: { rank: number; of: number } | null;
@@ -270,6 +281,7 @@ function parseChoice(value: unknown): Choice | null | undefined {
   if (!isRecord(value)) return undefined;
   if (value.type === 'pass') return { type: 'pass' };
   if (value.type === 'take' && isCount(value.fieldIndex, 1000)) return { type: 'take', fieldIndex: value.fieldIndex };
+  if (value.type === 'special' && isCount(value.index, 1000)) return { type: 'special', index: value.index };
   return undefined;
 }
 

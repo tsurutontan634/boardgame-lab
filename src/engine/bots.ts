@@ -3,7 +3,7 @@
 // どのボットもゲーム定義の中身を決め打ちしていない。定義を読んで動くエンジンを
 // そのまま使って選ぶので、カードやルールを変えても同じボットでテストできる。
 
-import { applyChoicesInPlace, cloneState, getCard, isLegalChoice, projectedCounters } from './engine';
+import { applyChoicesInPlace, chosenCardId, cloneState, getCard, isLegalChoice, projectedCounters } from './engine';
 import { nextRandom, shuffle } from './rng';
 import type { Choice, GameDef, GameState } from './types';
 
@@ -45,11 +45,15 @@ export function botChoose(def: GameDef, state: GameState, player: number, kind: 
 
 const PASS: Choice = { type: 'pass' };
 
-/** いま選べるもの（買えるカードとパス）。 */
+/** いま選べるもの（買えるカード、表になっている特殊カード、パス）。 */
 function legalChoices(def: GameDef, s: GameState, player: number): Choice[] {
   const out: Choice[] = [];
   for (let fieldIndex = 0; fieldIndex < s.field.length; fieldIndex++) {
     const choice: Choice = { type: 'take', fieldIndex };
+    if (isLegalChoice(def, s, player, choice)) out.push(choice);
+  }
+  for (let index = 0; index < s.specialField.length; index++) {
+    const choice: Choice = { type: 'special', index };
     if (isLegalChoice(def, s, player, choice)) out.push(choice);
   }
   out.push(PASS);
@@ -78,8 +82,9 @@ function chooseSpender(def: GameDef, s: GameState, player: number, rng: number):
   let best: Choice[] = [];
   let bestCost = -1;
   for (const choice of legalChoices(def, s, player)) {
-    if (choice.type !== 'take') continue;
-    const cost = getCard(def, s.field[choice.fieldIndex]).cost?.amount ?? 0;
+    const cardId = chosenCardId(s, choice);
+    if (cardId === null) continue;
+    const cost = getCard(def, cardId).cost?.amount ?? 0;
     if (cost > bestCost) {
       best = [choice];
       bestCost = cost;
@@ -122,9 +127,10 @@ function chooseSmart(def: GameDef, s: GameState, player: number, rng: number): B
   if (options.length === 1) return { choice: options[0], rng };
 
   const base = cloneState({ ...s, players: [s.players[player]], log: [], quiet: true });
-  // 山札は「何が残っているか」だけを使う。並び順は捨てる。効果の山も同じ。
+  // 山札は「何が残っているか」だけを使う。並び順は捨てる。効果の山と特殊カードの山も同じ。
   base.deck.sort();
   base.effectDeck.sort();
+  base.specialDeck.sort();
   const horizon =
     def.end.rounds !== undefined
       ? Math.max(1, Math.min(HORIZON_MAX, def.end.rounds - s.round + 1))
@@ -153,6 +159,11 @@ function rollout(def: GameDef, base: GameState, first: Choice, seed: number, hor
   const effect = shuffle(sim.effectDeck, shuffled.state);
   sim.effectDeck = effect.items;
   sim.rng = effect.state;
+  if (sim.specialDeck.length > 0) {
+    const special = shuffle(sim.specialDeck, sim.rng);
+    sim.specialDeck = special.items;
+    sim.rng = special.state;
+  }
   let r = seed ^ 0x2545f491;
 
   applyChoicesInPlace(def, sim, [first]);

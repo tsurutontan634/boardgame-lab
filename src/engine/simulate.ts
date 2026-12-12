@@ -4,7 +4,15 @@
 // 終わらないゲームなど）は insights.ts が文章にする。
 
 import { BOTS, botChoose, type BotKind } from './bots';
-import { applyChoicesInPlace, createGame, getCard, isLegalChoice, type Observer } from './engine';
+import {
+  applyChoicesInPlace,
+  chosenCardId,
+  createGame,
+  getCard,
+  isLegalChoice,
+  specialCards,
+  type Observer,
+} from './engine';
 import type { Choice, EndCode, GameDef } from './types';
 
 export interface SimOptions {
@@ -171,7 +179,8 @@ export function createSimulation(def: GameDef, options: SimOptions): Simulation 
     kinds: Object.fromEntries(
       ALL_KINDS.map((kind) => [kind, { seats: 0, wins: 0, score: emptyTally(), decisions: 0, passes: 0 }]),
     ) as Record<BotKind, KindStat>,
-    cards: Object.fromEntries(def.cards.map((c) => [c.id, emptyCardStat()])),
+    // 特殊カードも同じ表で数える（id は重ならない）
+    cards: Object.fromEntries([...def.cards, ...specialCards(def)].map((c) => [c.id, emptyCardStat()])),
     passOnlyScore: passOnly(def, options.seed),
   };
 
@@ -215,6 +224,19 @@ export function createSimulation(def: GameDef, options: SimOptions): Simulation 
             if (kind === 'smart') stat.smartAffordable++;
           }
         }
+        for (let index = 0; index < s.specialField.length; index++) {
+          const cardId = s.specialField[index];
+          const affordable = isLegalChoice(def, s, seat, { type: 'special', index });
+          if (affordable) anyAffordable = true;
+          if (counted.has(cardId)) continue;
+          counted.add(cardId);
+          const stat = report.cards[cardId];
+          stat.seen++;
+          if (affordable) {
+            stat.affordable++;
+            if (kind === 'smart') stat.smartAffordable++;
+          }
+        }
         report.decisions++;
         if (!anyAffordable) report.stuck++;
 
@@ -224,8 +246,9 @@ export function createSimulation(def: GameDef, options: SimOptions): Simulation 
 
         const kindStat = report.kinds[kind];
         kindStat.decisions++;
-        if (decision.choice.type === 'take') {
-          const stat = report.cards[s.field[decision.choice.fieldIndex]];
+        const takenId = chosenCardId(s, decision.choice);
+        if (takenId !== null) {
+          const stat = report.cards[takenId];
           stat.taken++;
           if (kind === 'smart') stat.smartTaken++;
         } else {
@@ -264,7 +287,7 @@ export function createSimulation(def: GameDef, options: SimOptions): Simulation 
       if (won) kindStat.wins += share;
 
       const owned = new Set<string>();
-      for (const instance of p.tableau) {
+      for (const instance of [...p.tableau, ...(p.specials ?? [])]) {
         owned.add(instance.cardId);
         if (!instance.onceDone && hasTimedEffect(def, instance.cardId)) report.cards[instance.cardId].duds++;
       }

@@ -1,7 +1,21 @@
 // ゲーム定義から、人が読むルール文とカードの文面を作る。
 // 文面は必ず定義から作るので、「書いてあるルール」と「実際の動き」が食い違わない。
 
-import { DEFAULT_STACK, endsWhenDeckEmpty, usesEffectPile, usesManual, usesPreview } from './engine';
+import {
+  DEFAULT_STACK,
+  endsWhenDeckEmpty,
+  givesSlot,
+  specialCards,
+  usesEffectPile,
+  usesManual,
+  usesPreview,
+  usesSpecials,
+} from './engine';
+
+/** 拡張枠を増やすカードが、山に入っているか。 */
+function usesSlots(def: GameDef): boolean {
+  return [...def.cards, ...specialCards(def)].some((c) => c.copies > 0 && givesSlot(c));
+}
 import type { Action, CardDef, CardEffect, GameDef, PhaseDef, StackRule, Timing, Visibility } from './types';
 
 const TIMING_LABEL: Record<Timing, string> = {
@@ -18,6 +32,7 @@ export const PHASE_LABEL: Record<PhaseDef['type'], string> = {
   resolve: '効果を処理する',
   choose: '全員が同時に選ぶ',
   clear: '場を片づける',
+  special: '特殊カードを表にする',
 };
 
 export const VISIBILITY_LABEL: Record<Visibility, string> = {
@@ -76,6 +91,7 @@ export const MANUAL_MARK = '手で';
 
 export function describeAction(def: GameDef, action: Action): string {
   if (action.type === 'manual') return `${action.text.trim() || '（文章がまだありません）'}〔${MANUAL_MARK}〕`;
+  if (action.type === 'slot') return '効果の山の拡張枠を1つ増やす';
   if (action.type === 'convert') {
     return `${name(def, action.from)}${action.fromAmount}を払って${name(def, action.to)}${signed(action.toAmount)}`;
   }
@@ -116,12 +132,20 @@ export function describePhase(def: GameDef, phase: PhaseDef): string {
       if (!preview) return `${tidy}${pile}から${countPhrase(phase)}めくって場に並べる。`;
       return `${tidy}前のラウンドに見せておいたカードを場に並べる（1ラウンド目は、${pile}から${countPhrase(phase)}めくって並べる）。続けて、次のラウンドに出すカードを${pile}からめくり、場のうしろに見せておく。うしろのカードを選べるのは、次のラウンドから。`;
     }
-    case 'trigger':
-      return `前に出ていたカードを効果の山の捨て札に置き、効果の山から${countPhrase(phase)}めくる。めくられたカードを選んでいた人は、そのカードの「効果の山から出たとき」の効果を得る。${describeStack(phase.stack ?? DEFAULT_STACK)}`;
-    case 'clear':
+    case 'trigger': {
+      const slots = usesSlots(def)
+        ? '拡張枠を持っている人がいれば、持っている数のいちばん多い人に合わせて、拡張枠の数だけ余分にめくって別の枠に置く。別の枠の1枚目は拡張枠を1つ以上、2枚目は2つ以上持っている人だけが効果を得られる。'
+        : '';
+      return `前に出ていたカードを効果の山の捨て札に置き、効果の山から${countPhrase(phase)}めくる。${slots}めくられたカードを選んでいた人は、そのカードの「効果の山から出たとき」の効果を得る。${describeStack(phase.stack ?? DEFAULT_STACK)}`;
+    }
+    case 'special':
+      return '前に表になっていた特殊カードをゲームから除き、特殊カードの山から1枚を表にする。山がなくなっていたら、もう出さない。';
+    case 'clear': {
+      const special = usesSpecials(def) ? '表になっていた特殊カードは、ゲームから除く。' : '';
       return twoPiles
-        ? '場のカード（選ばれたものも、選ばれなかったものも）と、効果の山から出ていたカードを、すべて効果の山の捨て札に置く。'
-        : '場のカードを捨て札に置く。';
+        ? `場のカード（選ばれたものも、選ばれなかったものも）と、効果の山から出ていたカードを、すべて効果の山の捨て札に置く。${special}`
+        : `場のカードを捨て札に置く。${special}`;
+    }
     case 'resolve':
       return '各自、自分の場のカードの「毎ラウンド」と「次に1回だけ」の効果を、置いた順に処理する。';
     case 'choose': {
@@ -132,7 +156,10 @@ export function describePhase(def: GameDef, phase: PhaseDef): string {
       const take = twoPiles
         ? `場のカードから1枚を選び、${pay}自分が選んだカードとして記録する（カードそのものは場に残る）。`
         : `場のカードから1枚を選び、${pay}自分の場に置く。`;
-      return `${take}${pass}同じカードを複数人が選んでもよい。全員が選び終えたら同時に公開する。`;
+      const special = usesSpecials(def)
+        ? '場のカードの代わりに、表になっている特殊カードを選んでもよい（どちらか1つだけ）。特殊カードを選んだ人は、その特殊カードを持ち、効果を得る。'
+        : '';
+      return `${take}${special}${pass}同じカードを複数人が選んでもよい。全員が選び終えたら同時に公開する。`;
     }
   }
 }
@@ -213,6 +240,11 @@ export function describeRules(def: GameDef): RuleSection[] {
       twoPiles
         ? `カード${totalCards}枚（${kinds}種類）をよく切って、全員共通の「選ぶ山」にする。「効果の山」は空のまま始める。`
         : `カード${totalCards}枚（${kinds}種類）をよく切って、全員共通の山札にする。`,
+      ...(usesSpecials(def)
+        ? [
+            `特殊カード${specialCards(def).reduce((sum, c) => sum + Math.max(0, c.copies), 0)}枚（${specialCards(def).filter((c) => c.copies > 0).length}種類）をよく切って、「特殊カードの山」にする。`,
+          ]
+        : []),
       `各プレイヤーは ${start} を持って始める。`,
     ],
   };
@@ -241,8 +273,12 @@ export function describeRules(def: GameDef): RuleSection[] {
   };
 
   const endLines = describeEnd(def);
-  if (def.cards.some((c) => c.effects.some((e) => e.when === 'gameEnd'))) {
-    endLines.push('終了したら、各自の場のカードの「ゲーム終了時」の効果を処理する。');
+  if ([...def.cards, ...specialCards(def)].some((c) => c.effects.some((e) => e.when === 'gameEnd'))) {
+    endLines.push(
+      usesSpecials(def)
+        ? '終了したら、各自の場のカードと持っている特殊カードの「ゲーム終了時」の効果を処理する。'
+        : '終了したら、各自の場のカードの「ゲーム終了時」の効果を処理する。',
+    );
   }
 
   const victoryLine = def.victory.tiebreak
