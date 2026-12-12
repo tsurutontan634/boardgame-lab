@@ -48,8 +48,6 @@ export const sampleThreePiles: GameDef = {
       effects: [{ when: 'onAcquire', action: { type: 'convert', from: 'coin', fromAmount: 3, to: 'point', toAmount: 5 } }],
     },
   ],
-  // 目標に届いたら、ラウンドの終わりを待たずにその場で終わる
-  end: { ...sampleTwoPiles.end, immediate: true },
   phases: [
     { type: 'trigger', count: 1, grow: 1, stack: 'match' },
     { type: 'reveal', count: 3, preview: true },
