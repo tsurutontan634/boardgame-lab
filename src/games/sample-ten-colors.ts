@@ -8,7 +8,8 @@ import type { CardDef, CounterDef, GameDef, PaletteColor } from '../engine';
 //   同じカードを2回選んでいたら、効果の山から2枚出たときに2点（1枚を2回は数えない）
 // - 効果の山からは、ラウンド数と同じ枚数をめくる。場には毎ラウンド3枚
 // - 選ぶ山に「宝石」（すぐにその色+3）と「包み」（すぐに2色を+1ずつ）も入れる
-// - 特殊カードの山あり。いまは「拡張枠」「次のラウンドにもう1枚」だけ（条件つきの効果は相談中）
+// - 特殊カードの山あり。レリック風の条件つき効果（毎ラウンド、効果の山から出たカードを見て確かめる）と、
+//   拡張枠（ずっと、自分だけの枠に1枚多くめくる）、欲ばり（次のラウンドにもう1枚）。誰も選ばなかったものは山の下に戻る
 // - 終わり方：誰かが10色すべて20点になった（＝合計200点）／選ぶ山がなくなった
 //
 // カードの枚数と特殊カードの中身・数値は仮のもの。バランスは調整していない。
@@ -94,14 +95,99 @@ const pairs: CardDef[] = [0, 2, 4, 6, 8].map((i) => {
 
 const cards: CardDef[] = [...plain, ...gems, ...pairs];
 
-// 特殊カード：いまはしくみの確認用に2種類だけ。条件つきの効果（レリック風）は、友達と中身を決めてから足す
+const ALL = COLORS.map((c) => c.id);
+const allColors = (value: number) => ({ type: 'gainEach', counters: ALL, value, label: '全色' }) as const;
+const anyColor = (value: number) => ({ type: 'gainLowest', counters: ALL, value, label: '好きな色' }) as const;
+
+// 特殊カード（レリック風）。一度持てばずっと効く。毎ラウンド効果の山をめくったあと、
+// 場（効果の山から出たカード。自分の拡張枠のカードも含む）を見て、条件を満たしていればそのたびに効果が出る。
+// 誰も選ばなかった特殊カードは、山の下に戻る（なくならない）。
+// 最初の3枚は友達の例。ほかは仮に作ったもので、中身も数もバランスは調整していない。
 const specials: CardDef[] = [
+  {
+    id: 'red-three',
+    icon: 'art:apple',
+    color: 'red',
+    name: '三つ子のりんご',
+    copies: 1,
+    effects: [{ when: 'onTrigger', if: { measure: 'color', color: 'red', op: 'eq', value: 3 }, action: allColors(1) }],
+  },
+  {
+    id: 'busy-market',
+    icon: 'art:cart',
+    color: 'yellow',
+    name: 'にぎやかな市',
+    copies: 1,
+    effects: [{ when: 'onTrigger', if: { measure: 'colors', op: 'gte', value: 5 }, action: { type: 'extraPick', now: true } }],
+  },
+  {
+    id: 'pair-bells',
+    icon: 'art:friends',
+    color: 'pink',
+    name: 'なかよしの鈴',
+    copies: 1,
+    effects: [{ when: 'onTrigger', if: { measure: 'singles', op: 'eq', value: 0 }, action: anyColor(2) }],
+  },
+  {
+    id: 'rainbow',
+    icon: 'art:sparkle',
+    color: 'purple',
+    name: '虹のかけら',
+    copies: 1,
+    // 場のカードはラウンドごとに増えるので、「〇色以上」は後半いつも満たしてしまう。ちょうど5色の、中盤だけ効く形に
+    effects: [{ when: 'onTrigger', if: { measure: 'colors', op: 'eq', value: 5 }, action: allColors(1) }],
+  },
+  {
+    id: 'blue-spring',
+    icon: 'art:drop',
+    color: 'blue',
+    name: '青い泉',
+    copies: 1,
+    effects: [{ when: 'onTrigger', if: { measure: 'color', color: 'blue', op: 'gte', value: 2 }, action: gain('blue', 2) }],
+  },
+  {
+    id: 'quiet-lake',
+    icon: 'art:wave',
+    color: 'cyan',
+    name: 'しずかな湖',
+    copies: 1,
+    // 序盤だけ効く
+    effects: [{ when: 'onTrigger', if: { measure: 'colors', op: 'lte', value: 4 }, action: anyColor(2) }],
+  },
+  {
+    id: 'treasure',
+    icon: 'art:crown',
+    color: 'yellow',
+    name: '大きな宝箱',
+    copies: 1,
+    // 終盤だけ効く
+    effects: [{ when: 'onTrigger', if: { measure: 'cards', op: 'gte', value: 15 }, action: anyColor(2) }],
+  },
+  {
+    id: 'stone-statue',
+    icon: 'art:monument',
+    color: 'gray',
+    name: '灰色の石像',
+    copies: 1,
+    effects: [{ when: 'onTrigger', if: { measure: 'color', color: 'gray', op: 'eq', value: 0 }, action: gain('gray', 1) }],
+  },
+  {
+    id: 'twin-moon',
+    icon: 'art:moon',
+    color: 'purple',
+    name: 'ふたつの月',
+    copies: 1,
+    effects: [
+      { when: 'onTrigger', if: { measure: 'color', color: 'purple', op: 'eq', value: 2 }, action: gain('purple', 1) },
+      { when: 'onTrigger', if: { measure: 'color', color: 'purple', op: 'eq', value: 2 }, action: gain('pink', 1) },
+    ],
+  },
   {
     id: 'expand',
     icon: 'art:window',
     color: 'orange',
     name: '拡張枠',
-    copies: 3,
+    copies: 2,
     effects: [{ when: 'onAcquire', action: { type: 'slot' } }],
   },
   {
@@ -109,7 +195,7 @@ const specials: CardDef[] = [
     icon: 'art:hand',
     color: 'green',
     name: '欲ばり',
-    copies: 2,
+    copies: 1,
     effects: [{ when: 'onAcquire', action: { type: 'extraPick' } }],
   },
 ];
@@ -129,7 +215,8 @@ export const sampleTenColors: GameDef = {
     // 効果の山から、ラウンド数と同じ枚数をめくる
     { type: 'trigger', count: 1, grow: 1, stack: 'match' },
     { type: 'reveal', count: 3 },
-    { type: 'special' },
+    // 誰も選ばなかった特殊カードは山の下に戻すので、特殊カードの山がなくなりにくい
+    { type: 'special', recycle: true },
     { type: 'choose' },
     { type: 'clear' },
   ],

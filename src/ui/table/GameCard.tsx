@@ -1,5 +1,13 @@
 import type { ReactNode } from 'react';
-import { timingLabel, type Action, type CardDef, type GameDef } from '../../engine';
+import {
+  describeCondition,
+  timingLabel,
+  type Action,
+  type CardDef,
+  type CardEffect,
+  type Condition,
+  type GameDef,
+} from '../../engine';
 import { ArtSvg, artIdFor } from './art';
 import { CounterIcon } from './pieces';
 
@@ -20,10 +28,25 @@ function EffectBody({ def, action }: { def: GameDef; action: Action }) {
     );
   }
   if (action.type === 'slot') {
-    return <span className="manual-text">効果の山の拡張枠 +1</span>;
+    return (
+      <span className="manual-text">
+        自分だけの拡張枠 +1
+        <span className="sub-text">ずっと、効果の山を1枚多くめくる</span>
+      </span>
+    );
   }
   if (action.type === 'extraPick') {
-    return <span className="manual-text">次のラウンドに もう1枚</span>;
+    return <span className="manual-text">{action.now ? 'このラウンドに' : '次のラウンドに'} もう1枚選べる</span>;
+  }
+  if (action.type === 'gainEach' || action.type === 'gainLowest') {
+    const names = action.counters.map((id) => def.counters.find((c) => c.id === id)?.name ?? id).join('・');
+    const label = action.label ?? (action.type === 'gainEach' ? `${names} それぞれ` : `${names}のどれか`);
+    return (
+      <span className={`qty multi ${action.type === 'gainEach' ? 'is-each' : 'is-pick'}`}>
+        <span className="rainbow" aria-hidden="true" />
+        {label} {signed(action.value)}
+      </span>
+    );
   }
   if (action.type === 'convert') {
     return (
@@ -74,13 +97,19 @@ function EffectBody({ def, action }: { def: GameDef; action: Action }) {
   }
 }
 
-/** 続けて並んだ、同じタイミングの効果を1つにまとめる（「選んだとき 赤+1 青+1」のように1行で見せる）。 */
-function groupByTiming(effects: CardDef['effects']): { when: CardDef['effects'][number]['when']; actions: Action[] }[] {
-  const groups: { when: CardDef['effects'][number]['when']; actions: Action[] }[] = [];
+type EffectGroup = { when: CardEffect['when']; cond?: Condition; actions: Action[] };
+
+/**
+ * 続けて並んだ、同じタイミング・同じ条件の効果を1つにまとめる
+ * （「選んだとき 赤+1 青+1」のように1行で見せる）。
+ */
+function groupByTiming(effects: CardDef['effects']): EffectGroup[] {
+  const groups: EffectGroup[] = [];
+  const key = (c?: Condition) => (c ? JSON.stringify(c) : '');
   for (const e of effects) {
     const last = groups[groups.length - 1];
-    if (last && last.when === e.when) last.actions.push(e.action);
-    else groups.push({ when: e.when, actions: [e.action] });
+    if (last && last.when === e.when && key(last.cond) === key(e.if)) last.actions.push(e.action);
+    else groups.push({ when: e.when, cond: e.if, actions: [e.action] });
   }
   return groups;
 }
@@ -148,6 +177,12 @@ export function GameCard({ def, card, size = 'lg', badge, footer }: Props) {
         {groupByTiming(card.effects).map((group, i) => (
           <li key={i}>
             <span className={`when w-${group.when}`}>{timingLabel(group.when)}</span>
+            {group.cond && (
+              <span className="cond">
+                <b>もし</b>
+                {describeCondition(def, group.cond)}
+              </span>
+            )}
             <span className="what">
               {group.actions.map((action, j) => (
                 <EffectBody key={j} def={def} action={action} />

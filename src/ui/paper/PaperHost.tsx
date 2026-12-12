@@ -9,6 +9,7 @@ import {
   describeEndFlags,
   describeFinish,
   describeRevealed,
+  describeTriggerSpecials,
   endTable,
   isShownStep,
   replayTable,
@@ -347,6 +348,7 @@ function Stage({ def, state, step, left, limit }: StageProps) {
           </>
         )}
         {state.effectExtra.length > 0 && <ExtraSlots def={def} cards={state.effectExtra} />}
+        <TriggerSpecials def={def} cards={state.effectField} />
       </div>
     );
   }
@@ -426,6 +428,28 @@ function Stage({ def, state, step, left, limit }: StageProps) {
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+/**
+ * 「効果の山をめくるたび」の特殊カードのうち、いまの場で条件を満たしているもの。持っている人が効果を受け取る。
+ * 拡張枠のカードは数えずに判定する（拡張枠を持っている人は、自分の枠のカードも足して確かめる）。
+ */
+function TriggerSpecials({ def, cards }: { def: GameDef; cards: readonly string[] }) {
+  const lines = describeTriggerSpecials(def, cards);
+  if (lines.length === 0) return null;
+  return (
+    <div className="paper-extra">
+      <p className="paper-sub">
+        <b>特殊カードの効果：</b>
+        持っている人は受け取ってください（拡張枠を持っている人は、自分の枠のカードも足して数えます）。
+      </p>
+      <ul className="paper-list">
+        {lines.map((line, i) => (
+          <li key={i}>{line}</li>
+        ))}
+      </ul>
     </div>
   );
 }

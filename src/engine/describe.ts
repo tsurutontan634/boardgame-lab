@@ -5,6 +5,7 @@ import {
   DEFAULT_STACK,
   endsWhenDeckEmpty,
   givesSlot,
+  recyclesSpecials,
   specialCards,
   usesEffectPile,
   usesManual,
@@ -12,11 +13,29 @@ import {
   usesSpecials,
 } from './engine';
 
-import type { Action, CardDef, CardEffect, GameDef, PhaseDef, StackRule, Timing, Visibility } from './types';
+import type {
+  Action,
+  CardDef,
+  CardEffect,
+  CompareOp,
+  Condition,
+  GameDef,
+  Measure,
+  PaletteColor,
+  PhaseDef,
+  StackRule,
+  Timing,
+  Visibility,
+} from './types';
 
 /** 拡張枠を増やすカードが、山に入っているか。 */
 function usesSlots(def: GameDef): boolean {
   return [...def.cards, ...specialCards(def)].some((c) => c.copies > 0 && givesSlot(c));
+}
+
+/** 「効果の山をめくるたび」の効果を持つカードが、山に入っているか。 */
+function usesOnTrigger(def: GameDef): boolean {
+  return [...def.cards, ...specialCards(def)].some((c) => c.copies > 0 && c.effects.some((e) => e.when === 'onTrigger'));
 }
 
 /** 「もう1枚選べる」カードが、山に入っているか。 */
@@ -31,8 +50,65 @@ const TIMING_LABEL: Record<Timing, string> = {
   everyRound: '毎ラウンド',
   onceNext: '次に1回だけ',
   onReveal: '効果の山から出たとき',
+  onTrigger: '効果の山をめくるたび',
   gameEnd: 'ゲーム終了時',
 };
+
+const PALETTE_NAME: Record<PaletteColor, string> = {
+  red: '赤',
+  blue: '青',
+  green: '緑',
+  yellow: '黄',
+  purple: '紫',
+  orange: '橙',
+  pink: '桃',
+  gray: '灰',
+  cyan: '水色',
+  brown: '茶',
+};
+
+/** 色の呼び名。同じ色の数値があれば、その名前（「10色の山」の「水」など）を使う。 */
+export function colorName(def: GameDef, color: PaletteColor): string {
+  return def.counters.find((c) => c.color === color && !c.sumOf)?.name ?? PALETTE_NAME[color];
+}
+
+export const MEASURE_LABEL: Record<Measure, string> = {
+  color: 'ある色のカードの枚数',
+  colors: '何色あるか',
+  singles: '1枚しかない色の数',
+  cards: 'カードの枚数',
+};
+
+export const OP_LABEL: Record<CompareOp, string> = {
+  eq: 'ちょうど',
+  gte: '以上',
+  lte: '以下',
+};
+
+/** 条件の文。「場に赤がちょうど3枚」「場に5色以上」など。 */
+export function describeCondition(def: GameDef, cond: Condition): string {
+  const n = cond.value;
+  const num = (unit: string) => (cond.op === 'eq' ? `ちょうど${n}${unit}` : `${n}${unit}${OP_LABEL[cond.op]}`);
+  switch (cond.measure) {
+    case 'color': {
+      const color = cond.color ? colorName(def, cond.color) : '（色が未設定）';
+      if (cond.op === 'eq' && n === 0) return `場に${color}が1枚もない`;
+      return `場に${color}が${num('枚')}`;
+    }
+    case 'colors':
+      return `場に${num('色')}ある`;
+    case 'singles':
+      if (cond.op === 'eq' && n === 0) return '場に1枚しかない色がない（どの色も2枚以上）';
+      return `場に1枚しかない色が${num('つ')}`;
+    case 'cards':
+      return `場のカードが${num('枚')}`;
+  }
+}
+
+/** 並べた数値の呼び名。label があればそれ、なければ名前を「・」でつなぐ。 */
+function counterList(def: GameDef, counters: readonly string[]): string {
+  return counters.map((id) => name(def, id)).join('・');
+}
 
 export const PHASE_LABEL: Record<PhaseDef['type'], string> = {
   reveal: '場を公開する',
@@ -99,8 +175,16 @@ export const MANUAL_MARK = '手で';
 
 export function describeAction(def: GameDef, action: Action): string {
   if (action.type === 'manual') return `${action.text.trim() || '（文章がまだありません）'}〔${MANUAL_MARK}〕`;
-  if (action.type === 'slot') return '効果の山の拡張枠を1つ増やす';
-  if (action.type === 'extraPick') return '次のラウンドに、もう1枚選べる';
+  if (action.type === 'slot') {
+    return '自分だけの拡張枠を1つ増やす（ずっと続く。毎ラウンド効果の山を1枚多くめくり、その枠のカードは自分だけが使える）';
+  }
+  if (action.type === 'extraPick') return action.now ? 'このラウンドに、もう1枚選べる' : '次のラウンドに、もう1枚選べる';
+  if (action.type === 'gainEach') {
+    return `${action.label ?? counterList(def, action.counters)}を、それぞれ${signed(action.value)}`;
+  }
+  if (action.type === 'gainLowest') {
+    return `${action.label ?? `${counterList(def, action.counters)}のどれか1つ`}${signed(action.value)}（サイトでは、いちばん少ないものに入る）`;
+  }
   if (action.type === 'convert') {
     return `${name(def, action.from)}${action.fromAmount}を払って${name(def, action.to)}${signed(action.toAmount)}`;
   }
@@ -117,7 +201,8 @@ export function describeAction(def: GameDef, action: Action): string {
 }
 
 export function describeEffect(def: GameDef, effect: CardEffect): string {
-  return `${TIMING_LABEL[effect.when]}：${describeAction(def, effect.action)}`;
+  const cond = effect.if ? `${describeCondition(def, effect.if)}なら、` : '';
+  return `${TIMING_LABEL[effect.when]}：${cond}${describeAction(def, effect.action)}`;
 }
 
 export function describeCost(def: GameDef, card: CardDef): string {
@@ -145,12 +230,21 @@ export function describePhase(def: GameDef, phase: PhaseDef): string {
       const slots = usesSlots(def)
         ? '拡張枠を持っている人がいれば、持っている数のいちばん多い人に合わせて、拡張枠の数だけ余分にめくって別の枠に置く。別の枠の1枚目は拡張枠を1つ以上、2枚目は2つ以上持っている人だけが効果を得られる。'
         : '';
-      return `前に出ていたカードを効果の山の捨て札に置き、効果の山から${countPhrase(phase)}めくる。${slots}めくられたカードを選んでいた人は、そのカードの「効果の山から出たとき」の効果を得る。${describeStack(phase.stack ?? DEFAULT_STACK)}`;
+      const every = usesOnTrigger(def)
+        ? 'そのあと、「効果の山をめくるたび」の効果を持っている人は、めくられたカード（と自分の拡張枠のカード）を見て、条件を満たしていれば効果を得る。'
+        : '';
+      return `前に出ていたカードを効果の山の捨て札に置き、効果の山から${countPhrase(phase)}めくる。${slots}めくられたカードを選んでいた人は、そのカードの「効果の山から出たとき」の効果を得る。${describeStack(phase.stack ?? DEFAULT_STACK)}${every}`;
     }
     case 'special':
-      return '前に表になっていた特殊カードをゲームから除き、特殊カードの山から1枚を表にする。山がなくなっていたら、もう出さない。';
+      return phase.recycle
+        ? '前に表になっていた特殊カードを片づけ（誰も選ばなかったものは、特殊カードの山のいちばん下に戻す）、特殊カードの山から1枚を表にする。山がなくなっていたら、もう出さない。'
+        : '前に表になっていた特殊カードをゲームから除き、特殊カードの山から1枚を表にする。山がなくなっていたら、もう出さない。';
     case 'clear': {
-      const special = usesSpecials(def) ? '表になっていた特殊カードは、ゲームから除く。' : '';
+      const special = !usesSpecials(def)
+        ? ''
+        : recyclesSpecials(def)
+          ? '表になっていた特殊カードは、選ばれたものはゲームから除き、誰も選ばなかったものは特殊カードの山のいちばん下に戻す。'
+          : '表になっていた特殊カードは、ゲームから除く。';
       return twoPiles
         ? `場のカード（選ばれたものも、選ばれなかったものも）と、効果の山から出ていたカードを、すべて効果の山の捨て札に置く。${special}`
         : `場のカードを捨て札に置く。${special}`;
@@ -169,7 +263,7 @@ export function describePhase(def: GameDef, phase: PhaseDef): string {
         ? '場のカードの代わりに、表になっている特殊カードを選んでもよい（どちらか1つだけ）。特殊カードを選んだ人は、その特殊カードを持ち、効果を得る。'
         : '';
       const extra = usesExtraPick(def)
-        ? '公開したあと、「もう1枚選べる」をこのラウンドに使える人は、同じ場（と特殊カード）から、このラウンドに選んだもの以外をもう1枚選んでよい（パスしてもよいが、パスでもらえるものはない）。'
+        ? '公開したあと、「もう1枚選べる」を使える人は、同じ場（と特殊カード）から、このラウンドに選んだもの以外をもう1枚選んでよい（パスしてもよいが、パスでもらえるものはない）。'
         : '';
       return `${take}${special}${pass}同じカードを複数人が選んでもよい。全員が選び終えたら同時に公開する。${extra}`;
     }

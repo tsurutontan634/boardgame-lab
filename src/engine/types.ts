@@ -123,13 +123,40 @@ export type Timing =
   | 'onceNext'
   /** 効果の山からこのカードが出たとき（選んでいた人だけ）。 */
   | 'onReveal'
+  /**
+   * 効果の山をめくるたび（持っている人に、毎ラウンド）。おもに特殊カードに、条件（if）と組み合わせて使う。
+   * 効果の山からめくったカード（とその人の拡張枠のカード）を見て、条件を満たしていれば効果が出る。
+   */
+  | 'onTrigger'
   /** ゲーム終了時。 */
   | 'gameEnd';
 
 export interface CardEffect {
   when: Timing;
   action: Action;
+  /** 条件。満たしているときだけ効果が出る。省略すると、いつも出る。 */
+  if?: Condition;
 }
+
+/**
+ * 効果の条件。「場」（効果の山からめくられて表になっているカード。その人の拡張枠のカードも含む）を数えて比べる。
+ * 色はカードの帯の色（CardDef.color）で数える。
+ */
+export interface Condition {
+  measure: Measure;
+  /** measure が 'color' のとき、どの色を数えるか。 */
+  color?: PaletteColor;
+  op: CompareOp;
+  value: number;
+}
+
+/**
+ * color: その色のカードの枚数 / colors: 何色あるか / singles: 1枚しかない色の数 / cards: カードの枚数。
+ */
+export type Measure = 'color' | 'colors' | 'singles' | 'cards';
+
+/** eq: ちょうど / gte: 以上 / lte: 以下。 */
+export type CompareOp = 'eq' | 'gte' | 'lte';
 
 /** 効果の「何を」。 */
 export type Action =
@@ -149,10 +176,18 @@ export type Action =
    */
   | { type: 'slot' }
   /**
-   * 次のラウンドに、もう1枚選べる。全員の選択を公開したあとで、同じ場から別のカードをもう1枚選ぶ
-   * （さっき選んだカードは選べない）。持っている数だけ、次のラウンドに選べる回数が増える。
+   * もう1枚選べる。全員の選択を公開したあとで、同じ場から別のカードをもう1枚選ぶ
+   * （さっき選んだカードは選べない）。ふつうは次のラウンドから使える。
+   * now が true なら、このあとの「全員が同時に選ぶ」で使える（選ぶ前に効果が出るときは、このラウンドに使える）。
    */
-  | { type: 'extraPick' };
+  | { type: 'extraPick'; now?: boolean }
+  /** 並べた数値を、それぞれ value ずつ増やす（例：全色+1）。label は画面での呼び名（例：「全色」）。 */
+  | { type: 'gainEach'; counters: string[]; value: number; label?: string }
+  /**
+   * 並べた数値のうち、好きなもの1つを value 増やす（例：好きな色+2）。
+   * サイトでは、いちばん少ないもの（同じなら先に並べたもの、上限に届いているものは除く）に入る。紙なら本人が選ぶ。
+   */
+  | { type: 'gainLowest'; counters: string[]; value: number; label?: string };
 
 /** 効果の「どれだけ」。 */
 export type Amount =
@@ -182,7 +217,14 @@ export type PhaseDef =
    * 特殊カードの山から1枚を表にする（前に表になっていたものは、ゲームから除く）。
    * 表になった特殊カードは、次の「全員が同時に選ぶ」で、場のカードの代わりに選べる。
    */
-  | { type: 'special' }
+  | {
+      type: 'special';
+      /**
+       * true なら、表になったのに誰も選ばなかった特殊カードを、ゲームから除かずに特殊カードの山のいちばん下に戻す
+       * （特殊カードの山がなくなりにくくなる）。
+       */
+      recycle?: boolean;
+    }
   /** 各自の場のカードの「毎ラウンド」「次に1回だけ」の効果を処理する。 */
   | { type: 'resolve' }
   /**
@@ -313,6 +355,11 @@ export interface GameState {
    * 紙で遊ぶとき（サイトが誰の持ち物も知らないとき）は、出た拡張枠は誰かが選んでいるものとして、この数だけ余分にめくる。
    */
   slotsShown: number;
+  /**
+   * いま表になっている特殊カードを表にしたときの nextUid。これ以降に持ち物になった特殊カードは、
+   * このとき表になっていたものを選んだもの（誰も選ばなかったものを山に戻すときに使う）。
+   */
+  specialShownUid?: number;
   /**
    * 「もう1枚」を選んでいる最中なら、選べる人の席の番号。ふだんは省く。
    * このあいだ、ほかの人の選択は「パス」が入っていて、処理では無視する。

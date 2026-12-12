@@ -1,8 +1,24 @@
 // 紙とペンで遊ぶときに使う文章と、印刷するシートの中身を、ゲーム定義から作る。
 // 進行役の画面とシートは、どちらもここで作ったものを並べるだけ。
 
-import { describeAction, describeCost, describeEndFlags, describeRules, timingLabel, PHASE_LABEL } from './describe';
-import { DEFAULT_STACK, endsWhenDeckEmpty, givesSlot, revealCount, specialCards, usesEffectPile } from './engine';
+import {
+  describeAction,
+  describeCondition,
+  describeCost,
+  describeEndFlags,
+  describeRules,
+  timingLabel,
+  PHASE_LABEL,
+} from './describe';
+import {
+  DEFAULT_STACK,
+  conditionHolds,
+  endsWhenDeckEmpty,
+  givesSlot,
+  revealCount,
+  specialCards,
+  usesEffectPile,
+} from './engine';
 import type { Action, CardDef, CounterDef, GameDef, PhaseDef, StackRule } from './types';
 
 function cardOf(def: GameDef, id: string): CardDef {
@@ -19,7 +35,13 @@ function cardOf(def: GameDef, id: string): CardDef {
 /** 効果の山から出たカード1種類ぶんの読み上げ。 */
 /** 紙で遊ぶときは、どの効果も各自が手で処理する。文章で書いた効果に「手で」の目印は付けない。 */
 function paperAction(def: GameDef, action: Action): string {
-  return action.type === 'manual' ? action.text.trim() : describeAction(def, action);
+  if (action.type === 'manual') return action.text.trim();
+  // 紙では「好きなもの1つ」は本人が選ぶので、サイトでの選び方は書かない
+  if (action.type === 'gainLowest') {
+    const names = action.counters.map((id) => def.counters.find((c) => c.id === id)?.name ?? id).join('・');
+    return `${action.label ?? `${names}のどれか1つ`}+${action.value}（自分で選ぶ）`;
+  }
+  return describeAction(def, action);
 }
 
 export interface RevealedGroup {
@@ -60,6 +82,26 @@ export function describeRevealed(def: GameDef, cardIds: readonly string[]): Reve
     const effects = card.effects.filter((e) => e.when === 'onReveal').map((e) => paperAction(def, e.action));
     return { card, count, effects, times: effects.length > 0 ? describeTimes(stack, count) : null };
   });
+}
+
+/**
+ * 効果の山をめくったあと、「効果の山をめくるたび」の効果を持つカード（おもに特殊カード）のうち、
+ * 場（拡張枠を除く）で条件を満たしているものを、持っている人がすることとして文章にする。
+ */
+export function describeTriggerSpecials(def: GameDef, cardIds: readonly string[]): string[] {
+  const lines: string[] = [];
+  const owners = [
+    ...specialCards(def).map((card) => ({ card, who: `特殊カード「${card.name}」を持っている人` })),
+    ...def.cards.map((card) => ({ card, who: `「${card.name}」に印がある人（印1つにつき）` })),
+  ];
+  for (const { card, who } of owners) {
+    if (card.copies <= 0) continue;
+    const effects = card.effects.filter((e) => e.when === 'onTrigger' && conditionHolds(def, cardIds, e.if));
+    if (effects.length === 0) continue;
+    const reason = effects[0].if ? `（${describeCondition(def, effects[0].if)}）` : '';
+    lines.push(`${who}${reason}：${effects.map((e) => paperAction(def, e.action)).join('、')}`);
+  }
+  return lines;
 }
 
 /** ゲームが終わったあと、各自が紙の上ですること。 */
@@ -153,7 +195,10 @@ function sheetCard(def: GameDef, card: CardDef, marks: number): SheetCard {
     card,
     marks,
     cost: card.cost && card.cost.amount > 0 ? describeCost(def, card) : null,
-    effects: card.effects.map((e) => ({ when: timingLabel(e.when), text: paperAction(def, e.action) })),
+    effects: card.effects.map((e) => ({
+      when: timingLabel(e.when),
+      text: `${e.if ? `${describeCondition(def, e.if)}なら、` : ''}${paperAction(def, e.action)}`,
+    })),
   };
 }
 

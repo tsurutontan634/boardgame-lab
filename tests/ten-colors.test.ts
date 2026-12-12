@@ -118,7 +118,8 @@ describe('見本「10色の山（仮）」', () => {
     expect(sheet.tracks.map((t) => t.boxes)).toEqual(Array(10).fill(20));
     expect(sheet.counters).toEqual([]);
     expect(sheet.sums[0].counter.id).toBe('total');
-    expect(sheet.specials?.mode).toBe('list');
+    // 特殊カードが11種類あるので、一覧ではなく、選んだものの名前を書く空欄にする
+    expect(sheet.specials?.mode).toBe('blank');
     expect(sheet.cards).toHaveLength(25);
     const html = renderToStaticMarkup(createElement(SheetPage, { def }));
     expect(html).toContain('点（増えるたびに、左から1つぬる）');

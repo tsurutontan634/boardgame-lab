@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  COMPARE_OPS,
   LIMITS,
+  MEASURES,
+  MEASURE_LABEL,
+  OP_LABEL,
+  PALETTE,
   TIMINGS,
+  colorName,
   describeEffect,
   tagList,
   timingLabel,
@@ -9,7 +15,11 @@ import {
   type Amount,
   type CardDef,
   type CardEffect,
+  type CompareOp,
+  type Condition,
   type GameDef,
+  type Measure,
+  type PaletteColor,
 } from '../../engine';
 import { GameCard } from '../table/GameCard';
 import { ART_CHOICES, ArtSvg, artIdFor } from '../table/art';
@@ -310,6 +320,9 @@ function EffectEditor({ def, effect, tags, special = false, onChange, onRemove }
   const { action } = effect;
   const setAction = (next: Action) => onChange({ ...effect, action: next });
 
+  // 「全部」「どれか1つ」の初めの候補：合計の数値があれば、その中身（10色など）。なければ合計以外の全部
+  const defaultGroup = def.counters.find((c) => c.sumOf)?.sumOf ?? def.counters.filter((c) => !c.sumOf).map((c) => c.id);
+
   const changeKind = (kind: Action['type']) => {
     if (kind === action.type) return;
     setAction(
@@ -321,7 +334,11 @@ function EffectEditor({ def, effect, tags, special = false, onChange, onRemove }
             ? { type: 'slot' }
             : kind === 'extraPick'
               ? { type: 'extraPick' }
-              : { type: 'manual', text: '' },
+              : kind === 'gainEach'
+                ? { type: 'gainEach', counters: defaultGroup, value: 1 }
+                : kind === 'gainLowest'
+                  ? { type: 'gainLowest', counters: defaultGroup, value: 1 }
+                  : { type: 'manual', text: '' },
     );
   };
 
@@ -346,23 +363,39 @@ function EffectEditor({ def, effect, tags, special = false, onChange, onRemove }
           <select value={action.type} onChange={(e) => changeKind(e.target.value as Action['type'])}>
             <option value="gain">数値を増やす・減らす</option>
             <option value="convert">数値を払って、別の数値を得る</option>
+            <option value="gainEach">いくつかの数値を、それぞれ増やす（全色+1など）</option>
+            <option value="gainLowest">いくつかの数値のうち、好きな1つを増やす</option>
             <option value="manual">文章で書く（各自が手で処理する）</option>
-            <option value="slot">効果の山の拡張枠を1つ増やす</option>
-            <option value="extraPick">次のラウンドに、もう1枚選べる</option>
+            <option value="slot">自分だけの拡張枠を1つ増やす</option>
+            <option value="extraPick">もう1枚選べる</option>
           </select>
         </label>
       </div>
 
+      <ConditionEditor def={def} effect={effect} onChange={onChange} />
+
       {action.type === 'slot' ? (
         <p className="option-help">
-          効果の山をめくるたびに、拡張枠の数だけ余分にめくって別の枠に置きます。別の枠のカードの効果を得るのは、拡張枠を持っていて、
-          かつそのカードを選んでいた人だけです。「いつ」は「選んだとき」にしてください。
+          ずっと続く効果です。効果の山をめくるたびに、拡張枠の数だけ余分にめくって別の枠に置きます。別の枠のカードの効果を得るのは、
+          拡張枠を持っていて、かつそのカードを選んでいた人だけです。「いつ」は「選んだとき」にしてください。
         </p>
       ) : action.type === 'extraPick' ? (
-        <p className="option-help">
-          次のラウンドに、全員の選択を公開したあとで、同じ場から別のカードをもう1枚選べます（そのラウンドに選んだカードは選べません）。
-          「いつ」は「選んだとき」にしてください。
-        </p>
+        <div>
+          <label className="check-line">
+            <input
+              type="checkbox"
+              checked={action.now === true}
+              onChange={(e) => setAction(e.target.checked ? { type: 'extraPick', now: true } : { type: 'extraPick' })}
+            />
+            このラウンドに使える（選ぶ前に効果が出るとき。「効果の山をめくるたび」と組み合わせる）
+          </label>
+          <p className="option-help">
+            全員の選択を公開したあとで、同じ場から別のカードをもう1枚選べます（そのラウンドに選んだカードは選べません）。
+            チェックしなければ、次のラウンドから使えます。
+          </p>
+        </div>
+      ) : action.type === 'gainEach' || action.type === 'gainLowest' ? (
+        <GroupEditor def={def} action={action} onChange={setAction} />
       ) : action.type === 'manual' ? (
         <div className="manual-editor">
           <label className="slot is-wide">
@@ -408,6 +441,130 @@ function EffectEditor({ def, effect, tags, special = false, onChange, onRemove }
       )}
 
       <p className="effect-text">{describeEffect(def, effect)}</p>
+    </div>
+  );
+}
+
+const MEASURE_UNIT: Record<Measure, string> = { color: '枚', colors: '色', singles: 'つ', cards: '枚' };
+
+/** 効果の条件。「もし 場に（赤が）（ちょうど）（3）枚 なら」。 */
+function ConditionEditor({ def, effect, onChange }: { def: GameDef; effect: CardEffect; onChange: (e: CardEffect) => void }) {
+  const cond = effect.if;
+  const set = (next: Condition | undefined) => {
+    if (next) onChange({ ...effect, if: next });
+    else {
+      const { if: _old, ...rest } = effect;
+      onChange(rest);
+    }
+  };
+  return (
+    <div className="condition-editor">
+      <label className="check-line">
+        <input
+          type="checkbox"
+          checked={cond !== undefined}
+          onChange={(e) => set(e.target.checked ? { measure: 'color', color: 'red', op: 'gte', value: 2 } : undefined)}
+        />
+        条件をつける（場＝効果の山から出ているカードを数える）
+      </label>
+      {cond && (
+        <div className="sentence">
+          <span>もし 場の</span>
+          <select
+            aria-label="数えるもの"
+            value={cond.measure}
+            onChange={(e) => {
+              const measure = e.target.value as Measure;
+              set({ ...cond, measure, ...(measure === 'color' ? { color: cond.color ?? 'red' } : { color: undefined }) });
+            }}
+          >
+            {MEASURES.map((m) => (
+              <option key={m} value={m}>
+                {MEASURE_LABEL[m]}
+              </option>
+            ))}
+          </select>
+          {cond.measure === 'color' && (
+            <select
+              aria-label="色"
+              value={cond.color ?? 'red'}
+              onChange={(e) => set({ ...cond, color: e.target.value as PaletteColor })}
+            >
+              {PALETTE.map((c) => (
+                <option key={c} value={c}>
+                  {colorName(def, c)}
+                </option>
+              ))}
+            </select>
+          )}
+          <span>が</span>
+          <Stepper label="条件の数" value={cond.value} min={0} max={LIMITS.revealMax} onChange={(value) => set({ ...cond, value })} />
+          <span>{MEASURE_UNIT[cond.measure]}</span>
+          <select aria-label="比べ方" value={cond.op} onChange={(e) => set({ ...cond, op: e.target.value as CompareOp })}>
+            {COMPARE_OPS.map((op) => (
+              <option key={op} value={op}>
+                {OP_LABEL[op]}
+              </option>
+            ))}
+          </select>
+          <span>なら</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 「それぞれ増やす」「好きな1つを増やす」の、数値の選び方と量。 */
+function GroupEditor({
+  def,
+  action,
+  onChange,
+}: {
+  def: GameDef;
+  action: Extract<Action, { type: 'gainEach' | 'gainLowest' }>;
+  onChange: (a: Action) => void;
+}) {
+  const toggle = (id: string, on: boolean) => {
+    const counters = on
+      ? def.counters.filter((c) => c.id === id || action.counters.includes(c.id)).map((c) => c.id)
+      : action.counters.filter((x) => x !== id);
+    onChange({ ...action, counters });
+  };
+  return (
+    <div className="group-editor">
+      <div className="check-grid">
+        {def.counters
+          .filter((c) => !c.sumOf)
+          .map((c) => (
+            <label key={c.id} className="check-line">
+              <input type="checkbox" checked={action.counters.includes(c.id)} onChange={(e) => toggle(c.id, e.target.checked)} />
+              {c.name}
+            </label>
+          ))}
+      </div>
+      <div className="sentence">
+        <span>{action.type === 'gainEach' ? 'それぞれ' : 'どれか1つを'}</span>
+        <Stepper label="増やす量" value={action.value} min={1} max={LIMITS.amount} onChange={(value) => onChange({ ...action, value })} />
+        <span>増やす。カードでの呼び名</span>
+        <input
+          type="text"
+          aria-label="カードでの呼び名"
+          value={action.label ?? ''}
+          maxLength={20}
+          placeholder={action.type === 'gainEach' ? '例：全色' : '例：好きな色'}
+          onChange={(e) => {
+            const label = e.target.value;
+            if (label.trim()) onChange({ ...action, label });
+            else {
+              const { label: _old, ...rest } = action;
+              onChange(rest);
+            }
+          }}
+        />
+      </div>
+      {action.type === 'gainLowest' && (
+        <p className="option-help">紙では本人が選びます。サイトでは、いちばん少ないもの（上限に届いたものは除く）に入ります。</p>
+      )}
     </div>
   );
 }

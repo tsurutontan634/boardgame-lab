@@ -131,6 +131,7 @@ export function counterUses(def: GameDef, counterId: string): string[] {
     const inEffect = card.effects.some(({ action }) => {
       if (action.type === 'manual' || action.type === 'slot' || action.type === 'extraPick') return false;
       if (action.type === 'convert') return action.from === counterId || action.to === counterId;
+      if (action.type === 'gainEach' || action.type === 'gainLowest') return action.counters.includes(counterId);
       return action.counter === counterId || (action.amount.type === 'perCounter' && action.amount.counter === counterId);
     });
     if (inEffect) uses.push(`${label}「${card.name}」の効果`);

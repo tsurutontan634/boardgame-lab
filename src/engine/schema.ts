@@ -10,9 +10,12 @@ import type {
   Amount,
   CardDef,
   CardEffect,
+  CompareOp,
+  Condition,
   CounterDef,
   EndGoal,
   GameDef,
+  Measure,
   PaletteColor,
   PhaseDef,
   StackRule,
@@ -67,7 +70,9 @@ export const PALETTE: PaletteColor[] = [
   'brown',
 ];
 export const TOKEN_KINDS: TokenKind[] = ['coin', 'star', 'heart', 'cube', 'gem'];
-export const TIMINGS: Timing[] = ['onAcquire', 'everyRound', 'onceNext', 'onReveal', 'gameEnd'];
+export const TIMINGS: Timing[] = ['onAcquire', 'everyRound', 'onceNext', 'onReveal', 'onTrigger', 'gameEnd'];
+export const MEASURES: Measure[] = ['color', 'colors', 'singles', 'cards'];
+export const COMPARE_OPS: CompareOp[] = ['eq', 'gte', 'lte'];
 export const STACK_RULES: StackRule[] = ['single', 'match', 'multiply'];
 export const WHEN_EMPTY: WhenEmpty[] = ['reshuffle', 'end', 'continue'];
 export const VISIBILITIES: Visibility[] = ['all', 'scores', 'hidden'];
@@ -150,13 +155,35 @@ function action(value: unknown, what: string): Action {
     return { type: 'manual', text: text(a.text, what, LIMITS.manualText) };
   }
   if (a.type === 'slot') return { type: 'slot' };
-  if (a.type === 'extraPick') return { type: 'extraPick' };
+  if (a.type === 'extraPick') return a.now === true ? { type: 'extraPick', now: true } : { type: 'extraPick' };
+  if (a.type === 'gainEach' || a.type === 'gainLowest') {
+    const out: Extract<Action, { type: 'gainEach' | 'gainLowest' }> = {
+      type: a.type,
+      counters: list(a.counters, what, 20).map((x) => id(x, what)),
+      value: int(a.value, what),
+    };
+    if (a.label !== undefined) out.label = text(a.label, what, 20);
+    return out;
+  }
   return fail(what);
+}
+
+function condition(value: unknown, what: string): Condition {
+  const c = obj(value, what);
+  const out: Condition = {
+    measure: oneOf(c.measure, MEASURES, what),
+    op: oneOf(c.op, COMPARE_OPS, what),
+    value: int(c.value, what),
+  };
+  if (c.color !== undefined) out.color = oneOf(c.color, PALETTE, what);
+  return out;
 }
 
 function effect(value: unknown, what: string): CardEffect {
   const e = obj(value, what);
-  return { when: oneOf(e.when, TIMINGS, what), action: action(e.action, what) };
+  const out: CardEffect = { when: oneOf(e.when, TIMINGS, what), action: action(e.action, what) };
+  if (e.if !== undefined) out.if = condition(e.if, what);
+  return out;
 }
 
 function counter(value: unknown): CounterDef {
@@ -215,7 +242,7 @@ function phase(value: unknown): PhaseDef {
     case 'clear':
       return { type: 'clear' };
     case 'special':
-      return { type: 'special' };
+      return p.recycle === true ? { type: 'special', recycle: true } : { type: 'special' };
     case 'resolve':
       return { type: 'resolve' };
     case 'choose': {

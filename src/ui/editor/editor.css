@@ -573,6 +573,34 @@ button.game-item {
   font-size: 13px;
   line-height: 1.5;
 }
+/* 効果の条件・「それぞれ増やす」の数値の選択 */
+.check-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+.condition-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0;
+  padding: 8px 10px;
+  border: 1.5px dashed color-mix(in srgb, #b0457a 40%, transparent);
+  border-radius: 8px;
+}
+.check-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+  gap: 2px 10px;
+  margin-bottom: 6px;
+}
+.group-editor input[type='text'] {
+  width: 8rem;
+}
+.ew-onTrigger {
+  --tc: #b0457a;
+}
 .ph-clear {
   --ph: var(--pc-gray, #7b8594);
 }

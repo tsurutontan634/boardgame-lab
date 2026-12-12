@@ -12,8 +12,12 @@ import type {
   Action,
   Amount,
   CardDef,
+  CardEffect,
   CardInstance,
   Choice,
+  Condition,
+  Measure,
+  PaletteColor,
   EndCode,
   GameDef,
   GameState,
@@ -471,7 +475,7 @@ function resolveInPlace(
       if (special) (p.specials ??= []).push(instance);
       else p.tableau.push(instance);
       for (const effect of card.effects) {
-        if (effect.when === 'onAcquire') applyAction(def, s, pi, card, effect.action, obs);
+        if (effect.when === 'onAcquire') fire(def, s, pi, card, effect, obs);
       }
     }
     p.choice = null;
@@ -574,12 +578,31 @@ function clearEffectField(s: GameState): void {
   }
 }
 
-/** 表になっていた特殊カードを、ゲームから除く（選んだ人の持ち物は残る）。 */
+/** 誰も選ばなかった特殊カードを、特殊カードの山の下に戻すゲームか。 */
+export function recyclesSpecials(def: GameDef): boolean {
+  return def.phases.some((p) => p.type === 'special' && p.recycle === true);
+}
+
+/**
+ * 表になっていた特殊カードを片づける。選ばれたものはゲームから除く（選んだ人の持ち物は残る）。
+ * 戻す設定なら、誰も選ばなかったものは特殊カードの山のいちばん下に戻す。
+ * 紙で遊ぶとき（サイトが誰の持ち物も知らないとき）は、誰も選ばなかったものとして扱う。
+ */
 function clearSpecialField(def: GameDef, s: GameState): void {
   if (s.specialField.length === 0) return;
-  const removed = s.specialField;
+  const shown = s.specialField;
   s.specialField = [];
-  log(s, undefined, () => `特殊カード${cardNames(def, removed)}をゲームから除いた`);
+  const since = s.specialShownUid ?? 0;
+  delete s.specialShownUid;
+  const taken = (cardId: string) =>
+    s.players.some((p) => (p.specials ?? []).some((inst) => inst.cardId === cardId && inst.uid >= since));
+  const back = recyclesSpecials(def) ? shown.filter((id) => !taken(id)) : [];
+  const removed = shown.filter((id) => !back.includes(id));
+  if (back.length > 0) {
+    s.specialDeck.unshift(...back);
+    log(s, undefined, () => `誰も選ばなかった特殊カード${cardNames(def, back)}を、特殊カードの山の下に戻した`);
+  }
+  if (removed.length > 0) log(s, undefined, () => `特殊カード${cardNames(def, removed)}をゲームから除いた`);
 }
 
 /** 特殊カードの山から1枚を表にする。山がなくなっていたら、もう出さない。 */
@@ -591,7 +614,12 @@ function doSpecial(def: GameDef, s: GameState): void {
     return;
   }
   s.specialField = [cardId];
-  if (givesSlot(getCard(def, cardId))) s.slotsShown++;
+  s.specialShownUid = s.nextUid;
+  // 紙で遊ぶときに余分にめくる数。山の下に戻ってまた出た拡張枠を数えすぎないよう、山に入っている枚数までにする
+  if (givesSlot(getCard(def, cardId))) {
+    const total = specialCards(def).reduce((n, c) => n + (givesSlot(c) ? Math.max(0, c.copies) : 0), 0);
+    s.slotsShown = Math.min(s.slotsShown + 1, total);
+  }
   log(s, undefined, () => `特殊カードを表にする：${cardNames(def, s.specialField)}`);
 }
 
@@ -714,10 +742,66 @@ function doTrigger(
       if ((p.slots ?? 0) < slot) return;
       const times = triggerTimes(stack, countOwned(p, cardId), k);
       for (let t = 0; t < times; t++) {
-        for (const effect of effects) applyAction(def, s, pi, card, effect.action, obs);
+        for (const effect of effects) fire(def, s, pi, card, effect, obs);
       }
     });
   });
+
+  // 「効果の山をめくるたび」の効果（おもに特殊カード）。めくり終えた場を見て、条件を満たしていれば出る
+  s.players.forEach((p, pi) => {
+    for (const instance of ownedInstances(p)) {
+      const card = getCard(def, instance.cardId);
+      for (const effect of card.effects) {
+        if (effect.when === 'onTrigger') fire(def, s, pi, card, effect, obs);
+      }
+    }
+  });
+}
+
+/** その人から見た「場」：効果の山からめくられて表になっているカードと、その人の拡張枠のカード。 */
+export function effectFieldFor(s: Pick<GameState, 'effectField' | 'effectExtra'>, slots: number): string[] {
+  return slots > 0 ? [...s.effectField, ...s.effectExtra.slice(0, slots)] : s.effectField.slice();
+}
+
+/** 場のカードを、条件の measure で数える。 */
+export function measureField(def: GameDef, cards: readonly string[], measure: Measure, color?: PaletteColor): number {
+  if (measure === 'cards') return cards.length;
+  const byColor = new Map<string, number>();
+  for (const id of cards) {
+    const c = getCard(def, id).color;
+    if (c) byColor.set(c, (byColor.get(c) ?? 0) + 1);
+  }
+  switch (measure) {
+    case 'color':
+      return color ? (byColor.get(color) ?? 0) : 0;
+    case 'colors':
+      return byColor.size;
+    case 'singles':
+      return [...byColor.values()].filter((n) => n === 1).length;
+  }
+}
+
+/** 条件を満たしているか。条件がなければ満たしている。 */
+export function conditionHolds(def: GameDef, cards: readonly string[], cond: Condition | undefined): boolean {
+  if (!cond) return true;
+  const n = measureField(def, cards, cond.measure, cond.color);
+  switch (cond.op) {
+    case 'eq':
+      return n === cond.value;
+    case 'gte':
+      return n >= cond.value;
+    case 'lte':
+      return n <= cond.value;
+  }
+}
+
+/** 効果を1つ出す。条件があれば、その人から見た場で確かめて、満たしていないときは何もしない。 */
+function fire(def: GameDef, s: GameState, pi: number, card: CardDef, effect: CardEffect, obs?: Observer): void {
+  if (effect.if && !conditionHolds(def, effectFieldFor(s, s.players[pi].slots ?? 0), effect.if)) {
+    obs?.attempt?.(pi, card.id, false);
+    return;
+  }
+  applyAction(def, s, pi, card, effect.action, obs);
 }
 
 /** 効果の山から1枚めくる。尽きていたら捨て札を切り直す。どちらも空なら null。 */
@@ -767,7 +851,7 @@ function doResolve(def: GameDef, s: GameState, obs?: Observer): void {
       const card = getCard(def, instance.cardId);
       for (const effect of card.effects) {
         const fires = effect.when === 'everyRound' || (effect.when === 'onceNext' && !instance.onceDone);
-        if (fires) applyAction(def, s, pi, card, effect.action, obs);
+        if (fires) fire(def, s, pi, card, effect, obs);
       }
       instance.onceDone = true;
     }
@@ -831,7 +915,7 @@ function applyGameEndEffects(def: GameDef, s: GameState, obs?: Observer): void {
     for (const instance of ownedInstances(p)) {
       const card = getCard(def, instance.cardId);
       for (const effect of card.effects) {
-        if (effect.when === 'gameEnd') applyAction(def, s, pi, card, effect.action, obs);
+        if (effect.when === 'gameEnd') fire(def, s, pi, card, effect, obs);
       }
     }
   });
@@ -1047,9 +1131,37 @@ function applyAction(
     return;
   }
   if (action.type === 'extraPick') {
-    p.extraPicksNext = (p.extraPicksNext ?? 0) + 1;
+    if (action.now) p.extraPicks = (p.extraPicks ?? 0) + 1;
+    else p.extraPicksNext = (p.extraPicksNext ?? 0) + 1;
     obs?.attempt?.(pi, card.id, true);
-    log(s, pi, () => `${card.name}：次のラウンドに、もう1枚選べる`);
+    log(s, pi, () => `${card.name}：${action.now ? '次に選ぶとき' : '次のラウンドに'}、もう1枚選べる`);
+    return;
+  }
+  if (action.type === 'gainEach') {
+    const parts: string[] = [];
+    let any = false;
+    for (const counter of action.counters) {
+      const changed = addCounter(def, p, counter, action.value);
+      if (changed !== 0) {
+        any = true;
+        obs?.change?.(pi, card.id, counter, changed);
+        parts.push(`${counterName(def, counter)} ${signed(changed)}`);
+      }
+    }
+    obs?.attempt?.(pi, card.id, any);
+    log(s, pi, () => `${card.name}：${parts.length > 0 ? parts.join('、') : 'どれも上限で、増えない'}`);
+    return;
+  }
+  if (action.type === 'gainLowest') {
+    const target = lowestCounter(def, p, action.counters);
+    const changed = target === null ? 0 : addCounter(def, p, target, action.value);
+    obs?.attempt?.(pi, card.id, changed !== 0);
+    if (target === null || changed === 0) {
+      log(s, pi, () => `${card.name}：どれも上限で、増えない`);
+      return;
+    }
+    obs?.change?.(pi, card.id, target, changed);
+    log(s, pi, () => `${card.name}：${counterName(def, target)} ${signed(changed)}（いちばん少ないものに入れた）`);
     return;
   }
   if (action.type === 'manual') {
@@ -1089,6 +1201,25 @@ function applyAction(
     () =>
       `${card.name}：${counterName(def, action.from)} ${signed(-action.fromAmount)}、${counterName(def, action.to)} ${signed(action.toAmount)}`,
   );
+}
+
+/**
+ * 「好きなもの1つ」をサイトが選ぶとき：いちばん少ないもの（同じなら先に並べたもの）。
+ * 上限に届いているものは選ばない。どれも上限なら null。
+ */
+export function lowestCounter(def: GameDef, p: Pick<PlayerState, 'counters'>, counters: readonly string[]): string | null {
+  let best: string | null = null;
+  let bestValue = Infinity;
+  for (const id of counters) {
+    const c = def.counters.find((x) => x.id === id);
+    const value = p.counters[id] ?? 0;
+    if (c?.max !== undefined && value >= c.max) continue;
+    if (value < bestValue) {
+      best = id;
+      bestValue = value;
+    }
+  }
+  return best;
 }
 
 function evalAmount(p: PlayerState, def: GameDef, amount: Amount): number {

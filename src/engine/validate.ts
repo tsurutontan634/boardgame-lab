@@ -135,6 +135,24 @@ export function validateDef(def: GameDef): Issue[] {
     }
   }
 
+  // --- 条件と「効果の山をめくるたび」 ---
+  const hasTrigger = def.phases.some((p) => p.type === 'trigger');
+  for (const card of [...def.cards, ...specials]) {
+    const where = `${cardIds.has(card.id) ? 'cards' : 'specials'}.${card.id}`;
+    for (const effect of card.effects) {
+      if (effect.when === 'onTrigger' && !hasTrigger) {
+        warning(where, `「${card.name}」に「効果の山をめくるたび」の効果がありますが、効果の山をめくるフェーズがありません。効果は出ません。`);
+      }
+      const cond = effect.if;
+      if (!cond) continue;
+      if (cond.measure === 'color' && !cond.color) error(where, `「${card.name}」の条件で、数える色が決まっていません。`);
+      if (cond.value < 0) error(where, `「${card.name}」の条件の数がマイナスです。`);
+      if (!hasTrigger) {
+        warning(where, `「${card.name}」の条件は効果の山のカードを数えますが、効果の山をめくるフェーズがありません。場はいつも空です。`);
+      }
+    }
+  }
+
   function checkAction(where: string, cardName: string, action: Action) {
     if (action.type === 'extraPick') {
       if (!def.phases.some((p) => p.type === 'choose')) {
@@ -152,6 +170,10 @@ export function validateDef(def: GameDef): Issue[] {
     } else if (action.type === 'gain') {
       checkCounter(where, action.counter);
       checkAmount(where, cardName, action.amount);
+    } else if (action.type === 'gainEach' || action.type === 'gainLowest') {
+      if (action.counters.length === 0) error(where, `「${cardName}」の効果で、増やす数値が1つも選ばれていません。`);
+      for (const c of action.counters) checkCounter(where, c);
+      if (action.value < 0) error(where, `「${cardName}」の効果の量がマイナスです。`);
     } else {
       checkCounter(where, action.from);
       checkCounter(where, action.to);
