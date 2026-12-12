@@ -1,5 +1,6 @@
 // 卓の上に置く小さな部品：プレイヤーのコマ（ミープル）と、数値を表すトークン。
 
+import type React from 'react';
 import type { GameDef, PaletteColor, TokenKind } from '../../engine';
 
 /** プレイヤーの色。席の順に割り当てる。 */
@@ -59,9 +60,13 @@ export function TokenIcon({ kind, size = 18 }: { kind: TokenKind; size?: number 
         </svg>
       );
     case 'gem':
+      // カットの入った宝石。面ごとに明るさを変えて、光って見えるようにする
       return (
         <svg {...common} className="tok-svg t-gem">
-          <path d="M12 2.5l9 7-9 12-9-12z" />
+          <path className="gem-body" d="M6.5 3.5h11l4 5.5-9.5 12.5L2.5 9z" />
+          <path className="gem-top" d="M6.5 3.5h11l4 5.5h-19z" />
+          <path className="gem-shine" d="M8.6 5.2h3.2l-1.6 3.8H6.3z" />
+          <path className="gem-edge" d="M2.5 9h19M8.2 9 12 21.5 15.8 9M6.5 3.5 8.2 9l3.8-5.5L15.8 9l1.7-5.5" />
         </svg>
       );
     case 'cube':
@@ -71,6 +76,26 @@ export function TokenIcon({ kind, size = 18 }: { kind: TokenKind; size?: number 
         </svg>
       );
   }
+}
+
+/**
+ * 席に並べる数値の、上限までの進み具合（上限のない数値には何もしない）。
+ * 返した className と style を付けると、数の下に細いバーが出る。
+ */
+export function counterMeter(
+  def: GameDef,
+  counter: string,
+  value: number,
+): { className: string; style?: React.CSSProperties } {
+  const c = def.counters.find((x) => x.id === counter);
+  const max = c?.max;
+  if (!max) return { className: 'seat-counter' };
+  const fill = Math.max(0, Math.min(1, value / max));
+  const color = c.color ? ` c-${c.color}` : '';
+  return {
+    className: `seat-counter has-max${color}${fill >= 1 ? ' is-full' : ''}`,
+    style: { '--fill': fill } as React.CSSProperties,
+  };
 }
 
 /** 定義された数値（コイン、得点など）のトークン。名前は読み上げ用に付ける。 */

@@ -1,0 +1,214 @@
+/* 卓とカードの飾り。table.css の形はそのままに、色・質感・小さな飾りを足す。
+   宝石を集めるボードゲームらしく、カードは厚紙に金の縁、トークンはカットの入った宝石、
+   卓は深い緑の布に金の飾り線、という方向でそろえる。 */
+
+:root {
+  --gold: #d9b45a;
+  --gold-deep: #a9832e;
+  --gold-soft: rgba(217, 180, 90, 0.45);
+}
+
+/* ---------- トークン ---------- */
+
+/* 色を決めた数値は、その色で塗る（四角いコマ） */
+.tok.has-color .t-cube rect {
+  fill: var(--pc);
+  stroke: rgba(0, 0, 0, 0.25);
+  stroke-width: 1;
+}
+
+/* 宝石：色がなければ水色。面ごとに明るさを変える */
+.t-gem .gem-body {
+  fill: var(--pc, #3aa7c9);
+}
+.t-gem .gem-top {
+  fill: color-mix(in srgb, var(--pc, #3aa7c9) 70%, #fff);
+}
+.t-gem .gem-shine {
+  fill: rgba(255, 255, 255, 0.75);
+}
+.t-gem .gem-edge {
+  fill: none;
+  stroke: color-mix(in srgb, var(--pc, #3aa7c9) 55%, #000);
+  stroke-width: 0.9;
+  stroke-linejoin: round;
+}
+.tok-svg.t-gem {
+  filter: drop-shadow(0 1px 0.5px rgba(0, 0, 0, 0.35));
+}
+
+/* ---------- カード ---------- */
+
+.gcard {
+  background:
+    radial-gradient(130% 70% at 50% 0%, color-mix(in srgb, var(--cc) 9%, transparent), transparent 70%),
+    linear-gradient(180deg, #fffdf7, #fbf4e3);
+  border: 1px solid color-mix(in srgb, var(--cc) 35%, var(--card-line));
+  border-radius: 14px;
+}
+/* 内側の細い飾り枠 */
+.gcard::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border: 1px solid color-mix(in srgb, var(--cc) 30%, transparent);
+  border-radius: 11px;
+  pointer-events: none;
+}
+.gcard-band {
+  position: relative;
+  border-radius: 13px 13px 0 0;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.28), transparent 55%),
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0 6px, transparent 6px 12px),
+    var(--cc);
+  box-shadow:
+    inset 0 -2px 0 rgba(0, 0, 0, 0.12),
+    0 1px 0 var(--gold-soft);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.18);
+}
+.c-yellow .gcard-band {
+  text-shadow: none;
+}
+.gcard-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+/* 帯の左の小さな宝石（ひし形） */
+.gcard-gem {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  background: linear-gradient(135deg, #fff 0 22%, color-mix(in srgb, var(--cc) 45%, #fff) 40%, var(--cc) 75%);
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  transform: rotate(45deg);
+}
+.gcard-cost.is-free {
+  background: rgba(255, 253, 247, 0.92);
+}
+
+/* 絵：色のついた丸に、金の細い輪と光 */
+.gcard-art {
+  position: relative;
+  background:
+    radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.9), transparent 38%),
+    radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--cc) 28%, #fff), color-mix(in srgb, var(--cc) 12%, #fffaf0) 70%);
+  box-shadow:
+    0 0 0 2px #fffdf7,
+    0 0 0 3.5px color-mix(in srgb, var(--cc) 55%, var(--gold)),
+    0 6px 10px -4px color-mix(in srgb, var(--cc) 60%, transparent);
+}
+/* 絵が SVG（宝石など）のときは、丸の中に余白をとって収める */
+.gcard-art .card-art-img[src^='data:image/svg'],
+.mini-card-art .card-art-img[src^='data:image/svg'] {
+  object-fit: contain;
+  padding: 16%;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.25));
+}
+.gcard.is-lg .gcard-art::after {
+  content: '✦';
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  font-size: 13px;
+  color: var(--gold);
+  text-shadow: 0 0 4px #fff;
+}
+.gcard-name {
+  color: color-mix(in srgb, var(--cc) 35%, var(--card-ink));
+  letter-spacing: 0.04em;
+}
+/* 効果の欄：やわらかい色の板にのせる */
+.gcard-effects {
+  margin: 4px 10px 10px;
+  padding: 9px 10px 10px;
+  border-top: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--cc) 7%, #fff8ea);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cc) 18%, transparent);
+}
+.is-sm .gcard-effects {
+  margin: 2px 7px 7px;
+  padding: 6px 8px 7px;
+}
+.when {
+  border-radius: 999px;
+  padding: 1px 9px;
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.15);
+}
+
+.mini-card {
+  border-top-color: var(--cc);
+  background: linear-gradient(180deg, #fffdf7, #fbf4e3);
+}
+
+/* ---------- 卓 ---------- */
+
+.table-rim {
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.18), transparent 40%),
+    repeating-linear-gradient(100deg, rgba(0, 0, 0, 0.05) 0 3px, transparent 3px 9px),
+    linear-gradient(160deg, #b9854d, #8d5f34 55%, #6f4722);
+}
+.table {
+  position: relative;
+  background:
+    radial-gradient(110% 80% at 50% 0%, rgba(255, 255, 255, 0.14), transparent 60%),
+    radial-gradient(90% 70% at 50% 120%, rgba(0, 0, 0, 0.22), transparent 70%),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.025) 0 1px, transparent 1px 3px),
+    var(--felt);
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.3),
+    inset 0 0 0 6px rgba(0, 0, 0, 0.06),
+    inset 0 8px 22px rgba(0, 0, 0, 0.32);
+}
+/* 布の内側の、金の細い飾り線 */
+.table::before {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border: 1px solid var(--gold-soft);
+  border-radius: 12px;
+  pointer-events: none;
+}
+.table > * {
+  position: relative;
+}
+
+/* 場のカード：少し大きく、選んだら金色に光る */
+.field-slot.is-selected .gcard {
+  box-shadow:
+    0 0 0 3px var(--gold),
+    0 0 18px 2px rgba(255, 214, 120, 0.55),
+    0 12px 20px -6px rgba(0, 0, 0, 0.45);
+}
+
+/* ---------- 席の数値 ---------- */
+
+/* 上限のある数値は、上限までの進み具合を細いバーで見せる */
+.seat-counter.has-max {
+  position: relative;
+  padding-bottom: 4px;
+}
+.seat-counter.has-max::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  border-radius: 2px;
+  background:
+    linear-gradient(90deg, var(--pc, var(--gold)) calc(var(--fill, 0) * 100%), rgba(0, 0, 0, 0.12) 0);
+}
+.seat-counter.is-full b {
+  color: var(--gold-deep);
+}
+.seat-counters {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}

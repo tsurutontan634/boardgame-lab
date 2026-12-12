@@ -30,7 +30,7 @@ import {
   UpcomingRow,
   signed,
 } from './table/parts';
-import { CounterIcon, Meeple, playerColor } from './table/pieces';
+import { CounterIcon, Meeple, counterMeter, playerColor } from './table/pieces';
 
 interface Props {
   def: GameDef;
@@ -339,7 +339,7 @@ function SeatChip({ def, state, before, player, index, active, onSelect }: SeatP
             const value = player.counters[c.id] ?? 0;
             const diff = before ? value - (before.players[index].counters[c.id] ?? 0) : 0;
             return (
-              <span key={c.id} className="seat-counter">
+              <span key={c.id} {...counterMeter(def, c.id, value)}>
                 <CounterIcon def={def} counter={c.id} size={18} />
                 <b>{value}</b>
                 {diff !== 0 && (

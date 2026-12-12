@@ -38,7 +38,7 @@ const COLORS: Color[] = [
 const MAX_PER_COLOR = 20;
 
 const counters: CounterDef[] = [
-  ...COLORS.map((c) => ({ id: c.id, name: c.name, initial: 0, max: MAX_PER_COLOR, color: c.palette })),
+  ...COLORS.map((c) => ({ id: c.id, name: c.name, initial: 0, max: MAX_PER_COLOR, color: c.palette, token: 'gem' as const })),
   { id: 'total', name: '合計', initial: 0, token: 'star', sumOf: COLORS.map((c) => c.id) },
 ];
 
@@ -59,10 +59,39 @@ const plain: CardDef[] = COLORS.map((c) => ({
   effects: [{ when: 'onReveal', action: gain(c.id, 1) }],
 }));
 
+/** 卓の色（table.css の --pc-*）と同じ色。宝石の絵に使う。 */
+const HEX: Record<PaletteColor, string> = {
+  red: '#d8483b',
+  blue: '#2e7dd1',
+  green: '#3c9a4f',
+  yellow: '#e3b021',
+  purple: '#8458c4',
+  orange: '#e7812f',
+  pink: '#dd6597',
+  gray: '#6d7784',
+  cyan: '#2aa7b8',
+  brown: '#8a5a34',
+};
+
+/** その色の、カットの入った宝石の絵（SVG を data URI にしたもの）。 */
+function gemImage(color: PaletteColor): string {
+  const c = HEX[color];
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">` +
+    `<path d="M6.5 3.5h11l4 5.5-9.5 12.5L2.5 9z" fill="${c}"/>` +
+    `<path d="M6.5 3.5h11l4 5.5h-19z" fill="#fff" fill-opacity=".35"/>` +
+    `<path d="M12 21.5 8.2 9h7.6z" fill="#000" fill-opacity=".12"/>` +
+    `<path d="M8.6 5.2h3.2l-1.6 3.8H6.3z" fill="#fff" fill-opacity=".8"/>` +
+    `<path d="M2.5 9h19M8.2 9 12 21.5 15.8 9M6.5 3.5 8.2 9l3.8-5.5L15.8 9l1.7-5.5" fill="none" stroke="#000" stroke-opacity=".3" stroke-width=".6" stroke-linejoin="round"/>` +
+    `</svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
 // 宝石：選んだとき、すぐにその色+3（各色1枚＝10枚）
 const gems: CardDef[] = COLORS.map((c) => ({
   id: `gem-${c.id}`,
   icon: '💎',
+  image: gemImage(c.palette),
   color: c.palette,
   name: `${c.name}の宝石`,
   tags: [c.name],

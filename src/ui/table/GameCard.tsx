@@ -73,6 +73,17 @@ function EffectBody({ def, action }: { def: GameDef; action: Action }) {
   }
 }
 
+/** 続けて並んだ、同じタイミングの効果を1つにまとめる（「選んだとき 赤+1 青+1」のように1行で見せる）。 */
+function groupByTiming(effects: CardDef['effects']): { when: CardDef['effects'][number]['when']; actions: Action[] }[] {
+  const groups: { when: CardDef['effects'][number]['when']; actions: Action[] }[] = [];
+  for (const e of effects) {
+    const last = groups[groups.length - 1];
+    if (last && last.when === e.when) last.actions.push(e.action);
+    else groups.push({ when: e.when, actions: [e.action] });
+  }
+  return groups;
+}
+
 /** カードの絵。画像が決めてあれば画像、なければ絵文字を出す。 */
 export function CardArt({ card }: { card: CardDef }) {
   if (card.image) return <img className="card-art-img" src={card.image} alt="" loading="lazy" />;
@@ -106,7 +117,10 @@ export function GameCard({ def, card, size = 'lg', badge, footer }: Props) {
   return (
     <div className={`gcard is-${size} c-${card.color ?? 'gray'}`}>
       <div className="gcard-band">
-        <span className="gcard-tag">{card.tags?.[0] ?? ''}</span>
+        <span className="gcard-tag">
+          <span className="gcard-gem" aria-hidden="true" />
+          {card.tags?.[0] ?? ''}
+        </span>
         <span className={free ? 'gcard-cost is-free' : 'gcard-cost'}>
           {free ? (
             '無料'
@@ -125,11 +139,13 @@ export function GameCard({ def, card, size = 'lg', badge, footer }: Props) {
         <span className="gcard-name">{card.name}</span>
       </div>
       <ul className="gcard-effects">
-        {card.effects.map((effect, i) => (
+        {groupByTiming(card.effects).map((group, i) => (
           <li key={i}>
-            <span className={`when w-${effect.when}`}>{timingLabel(effect.when)}</span>
+            <span className={`when w-${group.when}`}>{timingLabel(group.when)}</span>
             <span className="what">
-              <EffectBody def={def} action={effect.action} />
+              {group.actions.map((action, j) => (
+                <EffectBody key={j} def={def} action={action} />
+              ))}
             </span>
           </li>
         ))}

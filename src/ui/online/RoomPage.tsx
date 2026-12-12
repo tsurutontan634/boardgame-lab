@@ -43,7 +43,7 @@ import {
   UpcomingRow,
   signed,
 } from '../table/parts';
-import { CounterIcon, Meeple, playerColor } from '../table/pieces';
+import { CounterIcon, Meeple, counterMeter, playerColor } from '../table/pieces';
 import { currentGames, saveGame } from '../useLibrary';
 import { QrCode } from './QrCode';
 import { rememberName, savedName } from './identity';
@@ -728,7 +728,7 @@ function SeatChip({ def, game, seat, mine, active, onSelect }: SeatChipProps) {
               const value = counters[c.id] ?? 0;
               const diff = before ? value - (before[c.id] ?? 0) : 0;
               return (
-                <span key={c.id} className="seat-counter">
+                <span key={c.id} {...counterMeter(def, c.id, value)}>
                   <CounterIcon def={def} counter={c.id} size={18} />
                   <b>{value}</b>
                   {diff !== 0 && (
@@ -778,7 +778,7 @@ function Crowd({ def, game, mine, you }: { def: GameDef; game: SharedGame; mine:
                 const value = mine.counters[c.id] ?? 0;
                 const diff = mine.before ? value - (mine.before[c.id] ?? 0) : 0;
                 return (
-                  <span key={c.id} className="seat-counter">
+                  <span key={c.id} {...counterMeter(def, c.id, value)}>
                     <CounterIcon def={def} counter={c.id} size={18} />
                     <b>{value}</b>
                     {diff !== 0 && (
