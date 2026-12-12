@@ -454,6 +454,9 @@ function resolveInPlace(
 /** 入力が必要になるか、ゲームが終わるまで自動のフェーズを進める。 */
 function run(def: GameDef, s: GameState, obs?: Observer): void {
   while (s.status === 'playing' && s.awaiting === null) {
+    // 「届いたらその場で終わる」ゲームでは、フェーズを1つ終えるたびに目標を見る。
+    // フェーズの中（同時にめくった効果の山のカード、全員の選択、毎ラウンドの効果）は、全部処理してから見る。
+    if (def.end.immediate && endByGoal(def, s, obs)) return;
     if (s.phaseIndex >= def.phases.length) {
       endOfRound(def, s, obs);
       continue;
@@ -731,17 +734,7 @@ function endOfRound(def: GameDef, s: GameState, obs?: Observer): void {
     return;
   }
   // 終了フラグ：誰かがどれか1つでも満たしていたら、このラウンドで終わる（上に書いたものを先に見る）
-  if (goals) {
-    for (let i = 0; i < goals.length; i++) {
-      const goal = goals[i];
-      const hit = s.players.find((p) => (p.counters[goal.counter] ?? 0) >= goal.value);
-      if (hit) {
-        s.endGoal = i;
-        finish(def, s, 'counter', `${hit.name}の${counterName(def, goal.counter)}が${goal.value}に届いた`, obs);
-        return;
-      }
-    }
-  }
+  if (goals && endByGoal(def, s, obs)) return;
   // 終了フラグ：山札が、次のラウンドの場に出すぶんに足りない
   const reveal = firstReveal(def);
   if (reveal && def.deck.whenEmpty === 'end') {
@@ -758,6 +751,24 @@ function endOfRound(def: GameDef, s: GameState, obs?: Observer): void {
   }
   s.round++;
   s.phaseIndex = 0;
+}
+
+/**
+ * 誰かが目標のどれか1つでも満たしていたら、ゲームを終える（上に書いた目標を先に見る）。終えたら true。
+ */
+function endByGoal(def: GameDef, s: GameState, obs?: Observer): boolean {
+  const goals = def.end.goals ?? [];
+  for (let i = 0; i < goals.length; i++) {
+    const goal = goals[i];
+    const hit = s.players.find((p) => (p.counters[goal.counter] ?? 0) >= goal.value);
+    if (hit) {
+      s.endGoal = i;
+      const when = def.end.immediate ? '（その場で終了）' : '';
+      finish(def, s, 'counter', `${hit.name}の${counterName(def, goal.counter)}が${goal.value}に届いた${when}`, obs);
+      return true;
+    }
+  }
+  return false;
 }
 
 /** 各自の場のカードの「ゲーム終了時」の効果を処理する。 */

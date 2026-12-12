@@ -198,19 +198,32 @@ function describeEnd(def: GameDef): string[] {
     many.push(`${def.end.rounds}ラウンドを終えた。`);
   }
   for (const goal of def.end.goals ?? []) {
-    one.push(`ラウンドの終わりに、誰かの${name(def, goal.counter)}が${goal.value}以上なら終了する。`);
-    many.push(`ラウンドの終わりに、誰かの${name(def, goal.counter)}が${goal.value}以上になっている。`);
+    if (def.end.immediate) {
+      one.push(`誰かの${name(def, goal.counter)}が${goal.value}以上になったら、その場で終了する。`);
+      many.push(`誰かの${name(def, goal.counter)}が${goal.value}以上になった（その場で終了）。`);
+    } else {
+      one.push(`ラウンドの終わりに、誰かの${name(def, goal.counter)}が${goal.value}以上なら終了する。`);
+      many.push(`ラウンドの終わりに、誰かの${name(def, goal.counter)}が${goal.value}以上になっている。`);
+    }
   }
   if (endsWhenDeckEmpty(def)) {
     one.push(`ラウンドの終わりに、${pile}が次のラウンドにめくる枚数に足りなければ終了する。`);
     many.push(`ラウンドの終わりに、${pile}が次のラウンドにめくる枚数に足りない。`);
   }
   if (one.length === 0) return ['終了条件が決まっていない。'];
-  if (one.length === 1) return one;
-  return [
-    `終わり方（終了フラグ）は${many.length}つ。どれか1つでも当てはまったら、そこでゲームを終了する。`,
-    ...many.map((line, i) => `終了フラグ${i + 1}：${line}`),
-  ];
+  const lines =
+    one.length === 1
+      ? one
+      : [
+          `終わり方（終了フラグ）は${many.length}つ。どれか1つでも当てはまったら、そこでゲームを終了する。`,
+          ...many.map((line, i) => `終了フラグ${i + 1}：${line}`),
+        ];
+  if (def.end.immediate && (def.end.goals?.length ?? 0) > 0) {
+    lines.push(
+      '「その場で終了」は、手順を1つ終えるたびに確かめる。同時にめくった効果の山のカードや、全員の選択は、全部処理してから確かめる。終了したら、そのあとの手順は行わない。',
+    );
+  }
+  return lines;
 }
 
 export interface RuleSection {

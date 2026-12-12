@@ -242,8 +242,9 @@ export function PaperHost({ def, seed, steps: initialSteps }: Props) {
       {started && !ended && goals.length > 0 && (
         <p className="paper-note">
           {goals.map((g) => `${counterName(def, g.counter)}が${g.value}以上`).join('、または ')}
-          になった人は、手を挙げて知らせてください。そのラウンドの最後まで進めてから「ここで終わりにする」を押します
-          （サイトは各自の数値を知らないので、自動では終わりません）。
+          {def.end.immediate
+            ? 'になった人は、手を挙げて知らせてください。いまの手順を全員が終えたら、すぐ「ここで終わりにする」を押します（サイトは各自の数値を知らないので、自動では終わりません）。'
+            : 'になった人は、手を挙げて知らせてください。そのラウンドの最後まで進めてから「ここで終わりにする」を押します（サイトは各自の数値を知らないので、自動では終わりません）。'}
         </p>
       )}
     </div>

@@ -273,6 +273,7 @@ export function parseGameDef(value: unknown): ParseResult {
     if (end.rounds !== undefined) def.end.rounds = int(end.rounds, '終了条件');
     const goals = endGoals(end);
     if (goals.length > 0) def.end.goals = goals;
+    if (end.immediate === true) def.end.immediate = true;
     if (victory.tiebreak !== undefined) def.victory.tiebreak = id(victory.tiebreak, '勝敗');
     if (d.visibility !== undefined) def.visibility = oneOf(d.visibility, VISIBILITIES, '見える範囲');
     return { ok: true, def };

@@ -886,7 +886,7 @@ function EndSection({ def, update }: SectionProps) {
                       max={LIMITS.amount}
                       onChange={(value) => setGoal(i, { ...goal, value })}
                     />
-                    <span>以上になったら、そのラウンドで終了</span>
+                    <span>以上になったら{def.end.immediate ? '、その場で終了' : '、そのラウンドで終了'}</span>
                     <button
                       type="button"
                       className="icon-button"
@@ -904,6 +904,22 @@ function EndSection({ def, update }: SectionProps) {
               <button type="button" className="button is-small ed-add" onClick={addGoal}>
                 ＋ 目標を足す
               </button>
+            )}
+            {goals.length > 0 && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={def.end.immediate === true}
+                  onChange={(e) => {
+                    const { immediate: _old, ...rest } = def.end;
+                    setEnd(e.target.checked ? { ...rest, immediate: true } : rest);
+                  }}
+                />
+                ラウンドの終わりを待たずに、届いた時点で終わる
+                <span className="ed-hint">
+                  同時にめくった効果の山のカードや、全員の選択は、全部処理してから見ます。そのあとの手順は行いません。
+                </span>
+              </label>
             )}
           </div>
         </div>
