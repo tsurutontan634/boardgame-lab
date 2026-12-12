@@ -254,7 +254,19 @@ export function describeRules(def: GameDef): RuleSection[] {
       : def.players.min === def.players.max
         ? `${def.players.min}人`
         : `${def.players.min}〜${def.players.max}人`;
-  const start = def.counters.map((c) => `${c.name}${c.initial}`).join('、');
+  const start = def.counters
+    .filter((c) => !c.sumOf)
+    .map((c) => `${c.name}${c.initial}`)
+    .join('、');
+  // 上限と合計の説明。同じ上限の数値はまとめる
+  const caps = new Map<number, string[]>();
+  for (const c of def.counters) if (c.max !== undefined && !c.sumOf) caps.set(c.max, [...(caps.get(c.max) ?? []), c.name]);
+  const counterNotes = [
+    ...[...caps].map(([max, names]) => `${names.join('・')}は、それぞれ${max}までしか増えない（超えたぶんはもらえない）。`),
+    ...def.counters
+      .filter((c) => c.sumOf)
+      .map((c) => `${c.name}は、${c.sumOf!.map((id) => name(def, id)).join('・')}の合計。`),
+  ];
 
   const twoPiles = usesEffectPile(def);
   const setup: RuleSection = {
@@ -271,6 +283,7 @@ export function describeRules(def: GameDef): RuleSection[] {
           ]
         : []),
       `各プレイヤーは ${start} を持って始める。`,
+      ...counterNotes,
     ],
   };
 

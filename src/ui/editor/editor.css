@@ -469,7 +469,7 @@ button.game-item {
 }
 .counter-row {
   display: grid;
-  grid-template-columns: auto minmax(8rem, 1fr) auto auto;
+  grid-template-columns: auto minmax(8rem, 1fr) auto auto auto;
   align-items: end;
   gap: 0.625rem 1rem;
   padding: 0.75rem;
@@ -482,6 +482,19 @@ button.game-item {
   flex-direction: column;
   gap: 0.25rem;
   min-width: 0;
+}
+/* 「合計の数値にする」は、行の下に全幅で置く。消すボタンは右上 */
+.counter-row > .icon-button {
+  grid-column: -2;
+  grid-row: 1;
+}
+.counter-sum {
+  grid-column: 1 / -1;
+  font-size: 0.875rem;
+}
+.counter-sum summary {
+  cursor: pointer;
+  color: var(--muted, #666);
 }
 
 /* ---------- カード ---------- */

@@ -111,10 +111,18 @@ export interface SheetCard {
   effects: { when: string; text: string }[];
 }
 
+/** 上限がこの数以下の数値は、記録の表の列ではなく、上限ぶんのマスに印を付けていく欄にする。 */
+export const SHEET_TRACK_MAX = 30;
+
 export interface Sheet {
   title: string;
   cards: SheetCard[];
+  /** ラウンドの記録の表に列を作る数値（マスで数える数値と、合計の数値は入らない）。 */
   counters: CounterDef[];
+  /** 上限ぶんのマスに、増えるたびに印を付けていく数値（上限が小さい数値）。 */
+  tracks: { counter: CounterDef; boxes: number }[];
+  /** 合計の数値（あれば）。最後に、マスの印の数を足して書く。 */
+  sums: { counter: CounterDef; parts: string[] }[];
   /** 記録欄のラウンド数。 */
   rounds: number;
   /** 長くても何ラウンドで終わるか（決めたラウンド数か、山札がなくなるまで）。決まらないゲームなら null。 */
@@ -171,6 +179,11 @@ export function longestGame(def: GameDef): number | null {
   return longest;
 }
 
+/** マスに印を付けて数える数値か（上限が小さく、最初の数が0で、合計の数値ではない）。 */
+function isTrack(c: CounterDef): boolean {
+  return !c.sumOf && c.max !== undefined && c.max <= SHEET_TRACK_MAX && c.initial === 0;
+}
+
 /** ゲーム定義から、各自が書き込むシートの中身を作る。 */
 export function buildSheet(def: GameDef): Sheet {
   const twoPiles = usesEffectPile(def);
@@ -199,7 +212,14 @@ export function buildSheet(def: GameDef): Sheet {
   return {
     title: def.name.trim() || '名前のないゲーム',
     cards,
-    counters: def.counters,
+    counters: def.counters.filter((c) => !c.sumOf && !isTrack(c)),
+    tracks: def.counters.filter(isTrack).map((counter) => ({ counter, boxes: counter.max! })),
+    sums: def.counters
+      .filter((c) => c.sumOf)
+      .map((counter) => ({
+        counter,
+        parts: counter.sumOf!.map((id) => def.counters.find((c) => c.id === id)?.name ?? id),
+      })),
     rounds,
     longest,
     roundsOpen: longest === null || longest > SHEET_MAX_ROUNDS,

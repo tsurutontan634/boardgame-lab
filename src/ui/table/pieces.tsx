@@ -77,7 +77,12 @@ export function TokenIcon({ kind, size = 18 }: { kind: TokenKind; size?: number 
 export function CounterIcon({ def, counter, size }: { def: GameDef; counter: string; size?: number }) {
   const c = def.counters.find((x) => x.id === counter);
   return (
-    <span className="tok" role="img" aria-label={c?.name ?? counter}>
+    <span
+      className={c?.color ? `tok has-color c-${c.color}` : 'tok'}
+      role="img"
+      aria-label={c?.name ?? counter}
+      title={c?.name ?? counter}
+    >
       <TokenIcon kind={c?.token ?? 'cube'} size={size} />
     </span>
   );

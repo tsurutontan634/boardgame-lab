@@ -27,7 +27,7 @@ export const LIMITS = {
   /** 最少・最多人数。 */
   players: 500,
   /** 数値（コインや得点など）の種類。 */
-  counters: 8,
+  counters: 12,
   /** カードの種類。 */
   cardKinds: 60,
   /** 特殊カードの種類。 */
@@ -54,7 +54,18 @@ export const LIMITS = {
   manualText: 60,
 } as const;
 
-export const PALETTE: PaletteColor[] = ['red', 'blue', 'green', 'yellow', 'purple', 'orange', 'pink', 'gray'];
+export const PALETTE: PaletteColor[] = [
+  'red',
+  'blue',
+  'green',
+  'yellow',
+  'purple',
+  'orange',
+  'pink',
+  'gray',
+  'cyan',
+  'brown',
+];
 export const TOKEN_KINDS: TokenKind[] = ['coin', 'star', 'heart', 'cube', 'gem'];
 export const TIMINGS: Timing[] = ['onAcquire', 'everyRound', 'onceNext', 'onReveal', 'gameEnd'];
 export const STACK_RULES: StackRule[] = ['single', 'match', 'multiply'];
@@ -153,6 +164,12 @@ function counter(value: unknown): CounterDef {
   const c = obj(value, what);
   const out: CounterDef = { id: id(c.id, what), name: text(c.name, what, 60), initial: int(c.initial, what) };
   if (c.token !== undefined) out.token = oneOf(c.token, TOKEN_KINDS, what);
+  if (c.color !== undefined) out.color = oneOf(c.color, PALETTE, what);
+  if (c.max !== undefined) out.max = int(c.max, what);
+  if (c.sumOf !== undefined) {
+    const parts = list(c.sumOf, what, 20).map((x) => id(x, what));
+    if (parts.length > 0) out.sumOf = parts;
+  }
   return out;
 }
 

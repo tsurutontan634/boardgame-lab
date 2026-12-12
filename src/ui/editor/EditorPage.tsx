@@ -457,6 +457,34 @@ function BasicSection({ def, update }: SectionProps) {
 // 2. 数値
 // ---------------------------------------------------------------------------
 
+/** 「合計の数値にする」：ほかの数値のどれを足すかを選ぶ。1つも選ばなければ、ふつうの数値。 */
+function SumPicker({ def, counter, onChange }: { def: GameDef; counter: CounterDef; onChange: (c: CounterDef) => void }) {
+  // 合計に入っている数値は、合計の数値にはできない（入れ子にしない）
+  const partOfSum = def.counters.some((c) => c.sumOf?.includes(counter.id));
+  const others = def.counters.filter((c) => c.id !== counter.id && !c.sumOf);
+  if (partOfSum || others.length < 2) return null;
+  const chosen = new Set(counter.sumOf ?? []);
+  const toggle = (id: string) => {
+    const next = others.map((c) => c.id).filter((x) => (x === id ? !chosen.has(x) : chosen.has(x)));
+    const { sumOf: _old, max: _max, ...rest } = counter;
+    onChange(next.length > 0 ? { ...rest, initial: 0, sumOf: next } : rest);
+  };
+  return (
+    <details className="counter-sum" open={chosen.size > 0}>
+      <summary>合計の数値にする</summary>
+      <p className="option-help">選んだ数値の合計になります。カードの効果では動かず、選んだ数値が動いたぶんだけ動きます。</p>
+      <div className="ed-options">
+        {others.map((c) => (
+          <label className="check" key={c.id}>
+            <input type="checkbox" checked={chosen.has(c.id)} onChange={() => toggle(c.id)} />
+            {c.name}
+          </label>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 function CountersSection({ def, update }: SectionProps) {
   const [blocked, setBlocked] = useState<string | null>(null);
 
@@ -499,15 +527,39 @@ function CountersSection({ def, update }: SectionProps) {
                 onChange={(e) => setCounter({ ...counter, name: e.target.value })}
               />
             </label>
-            <div className="counter-initial">
-              <span className="ed-label">最初に持つ数</span>
-              <Stepper
-                label={`${counter.name}を最初に持つ数`}
-                value={counter.initial}
-                max={LIMITS.amount}
-                onChange={(initial) => setCounter({ ...counter, initial })}
-              />
-            </div>
+            {counter.sumOf ? (
+              <div className="counter-initial">
+                <span className="ed-label">合計の数値</span>
+                <span className="option-help">
+                  {counter.sumOf.map((id) => def.counters.find((c) => c.id === id)?.name ?? id).join('＋')}
+                </span>
+              </div>
+            ) : (
+              <>
+                <div className="counter-initial">
+                  <span className="ed-label">最初に持つ数</span>
+                  <Stepper
+                    label={`${counter.name}を最初に持つ数`}
+                    value={counter.initial}
+                    max={LIMITS.amount}
+                    onChange={(initial) => setCounter({ ...counter, initial })}
+                  />
+                </div>
+                <div className="counter-initial">
+                  <span className="ed-label">上限（0はなし）</span>
+                  <Stepper
+                    label={`${counter.name}の上限`}
+                    value={counter.max ?? 0}
+                    max={LIMITS.amount}
+                    onChange={(max) => {
+                      const { max: _old, ...rest } = counter;
+                      setCounter(max > 0 ? { ...rest, max } : rest);
+                    }}
+                  />
+                </div>
+              </>
+            )}
+            <SumPicker def={def} counter={counter} onChange={setCounter} />
             <button
               type="button"
               className="icon-button"

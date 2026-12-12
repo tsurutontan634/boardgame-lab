@@ -20,6 +20,8 @@
   --pc-orange: #e7812f;
   --pc-pink: #dd6597;
   --pc-gray: #6d7784;
+  --pc-cyan: #2aa7b8;
+  --pc-brown: #8a5a34;
   --coin: #f1c232;
   --coin-deep: #b98a0a;
   --star: #e8563a;
@@ -36,6 +38,8 @@
 .p-orange, .c-orange { --pc: var(--pc-orange); }
 .p-pink, .c-pink { --pc: var(--pc-pink); }
 .p-gray, .c-gray { --pc: var(--pc-gray); }
+.c-cyan { --pc: var(--pc-cyan); }
+.c-brown { --pc: var(--pc-brown); }
 
 /* ---------- コマとトークン ---------- */
 
@@ -68,6 +72,9 @@
 .t-heart path { fill: #e0457b; }
 .t-gem path { fill: #3aa7c9; stroke: #1f7391; stroke-width: 1; stroke-linejoin: round; }
 .t-cube rect { fill: #8a6a4a; }
+/* 色を決めた数値のトークン（10色の点など）は、その色で塗る */
+.tok.has-color .tok-svg rect,
+.tok.has-color .tok-svg path { fill: var(--pc); stroke: rgba(0, 0, 0, 0.25); stroke-width: 1; }
 
 /* ---------- カード ---------- */
 

@@ -89,6 +89,8 @@ const COLOR_NAME: Record<PaletteColor, string> = {
   orange: 'オレンジ',
   pink: 'ピンク',
   gray: '灰色',
+  cyan: '水色',
+  brown: '茶色',
 };
 
 export function ColorPicker({ value, onChange }: { value: PaletteColor; onChange: (color: PaletteColor) => void }) {

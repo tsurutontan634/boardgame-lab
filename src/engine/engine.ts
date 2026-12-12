@@ -151,7 +151,7 @@ export function createGame(
     players: playerNames.map((name, i) => ({
       id: `p${i + 1}`,
       name,
-      counters: Object.fromEntries(def.counters.map((c) => [c.id, c.initial])),
+      counters: startCounters(def),
       tableau: [],
       choice: null,
     })),
@@ -196,7 +196,7 @@ export function addPlayersInPlace(def: GameDef, s: GameState, names: readonly st
     s.players.push({
       id: `p${s.players.length + 1}`,
       name,
-      counters: Object.fromEntries(def.counters.map((c) => [c.id, c.initial])),
+      counters: startCounters(def),
       tableau: [],
       choice: null,
     });
@@ -444,7 +444,7 @@ function resolveInPlace(
     } else if (choice.type === 'pass') {
       const pass = phase.pass;
       if (pass) {
-        const gained = addCounter(p, pass.counter, pass.amount);
+        const gained = addCounter(def, p, pass.counter, pass.amount);
         log(s, pi, () => `パス：${counterName(def, pass.counter)} ${signed(gained)}`);
       } else {
         log(s, pi, () => 'パス');
@@ -456,7 +456,7 @@ function resolveInPlace(
       const cost = card.cost;
       const more = extra ? 'もう1枚：' : '';
       if (cost && cost.amount > 0) {
-        addCounter(p, cost.counter, -cost.amount);
+        addCounter(def, p, cost.counter, -cost.amount);
         log(s, pi, () => `${more}${what}を選ぶ（${counterName(def, cost.counter)} ${signed(-cost.amount)}）`);
       } else {
         log(s, pi, () => `${more}${what}を選ぶ`);
@@ -547,7 +547,7 @@ function run(def: GameDef, s: GameState, obs?: Observer): void {
 /** 場にカードがないとき：全員がパスしたことにする（パスでもらえる数値はもらえる）。 */
 function passAll(def: GameDef, s: GameState, phase: Extract<PhaseDef, { type: 'choose' }>): void {
   const pass = phase.pass;
-  if (pass) for (const p of s.players) addCounter(p, pass.counter, pass.amount);
+  if (pass) for (const p of s.players) addCounter(def, p, pass.counter, pass.amount);
   log(s, undefined, () =>
     pass
       ? `場にカードがないので、全員パス（${counterName(def, pass.counter)} ${signed(pass.amount)}）`
@@ -883,7 +883,7 @@ export function adjustCounter(def: GameDef, state: GameState, player: number, co
   if (!state.players[player] || !def.counters.some((c) => c.id === counter)) return state;
   if (!Number.isInteger(delta) || delta === 0 || Math.abs(delta) > ADJUST_MAX) return state;
   const s = cloneState(state);
-  const changed = addCounter(s.players[player], counter, delta);
+  const changed = addCounter(def, s.players[player], counter, delta);
   if (changed === 0) return state;
   if (!s.quiet) {
     // 続けて動かしたぶんは、1行にまとめる
@@ -1065,7 +1065,7 @@ function applyAction(
   }
   if (action.type === 'gain') {
     const amount = evalAmount(p, def, action.amount);
-    const changed = amount === 0 ? 0 : addCounter(p, action.counter, amount);
+    const changed = amount === 0 ? 0 : addCounter(def, p, action.counter, amount);
     obs?.attempt?.(pi, card.id, changed !== 0);
     if (amount === 0) return;
     if (changed !== 0) obs?.change?.(pi, card.id, action.counter, changed);
@@ -1078,8 +1078,8 @@ function applyAction(
     log(s, pi, () => `${card.name}：${counterName(def, action.from)}が足りず、何も起きない`);
     return;
   }
-  addCounter(p, action.from, -action.fromAmount);
-  addCounter(p, action.to, action.toAmount);
+  addCounter(def, p, action.from, -action.fromAmount);
+  addCounter(def, p, action.to, action.toAmount);
   obs?.attempt?.(pi, card.id, true);
   obs?.change?.(pi, card.id, action.from, -action.fromAmount);
   obs?.change?.(pi, card.id, action.to, action.toAmount);
@@ -1108,12 +1108,33 @@ function evalAmount(p: PlayerState, def: GameDef, amount: Amount): number {
   }
 }
 
-/** カウンターを増減する。0より小さくはならない。実際に変わった量を返す。 */
-function addCounter(p: PlayerState, counter: string, delta: number): number {
+/**
+ * カウンターを増減する。0より小さくはならず、上限があればそれより大きくならない。実際に変わった量を返す。
+ * 合計の数値（sumOf）に入っている数値なら、合計も同じだけ動かす。合計の数値そのものは動かさない。
+ */
+function addCounter(def: GameDef, p: PlayerState, counter: string, delta: number): number {
+  const c = def.counters.find((x) => x.id === counter);
+  if (c?.sumOf) return 0;
   const before = p.counters[counter] ?? 0;
-  const after = Math.max(0, before + delta);
+  let after = Math.max(0, before + delta);
+  if (c?.max !== undefined) after = Math.min(after, Math.max(before, c.max));
   p.counters[counter] = after;
-  return after - before;
+  const changed = after - before;
+  if (changed !== 0) {
+    for (const total of def.counters) {
+      if (total.sumOf?.includes(counter)) p.counters[total.id] = (p.counters[total.id] ?? 0) + changed;
+    }
+  }
+  return changed;
+}
+
+/** ゲームを始めるときの各自の数値。合計の数値は、並べた数値の最初の数の合計にする。 */
+function startCounters(def: GameDef): Record<string, number> {
+  const counters: Record<string, number> = Object.fromEntries(def.counters.map((c) => [c.id, c.initial]));
+  for (const c of def.counters) {
+    if (c.sumOf) counters[c.id] = c.sumOf.reduce((sum, id) => sum + (counters[id] ?? 0), 0);
+  }
+  return counters;
 }
 
 function canAfford(p: PlayerState, card: CardDef): boolean {

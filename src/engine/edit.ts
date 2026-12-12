@@ -137,6 +137,7 @@ export function counterUses(def: GameDef, counterId: string): string[] {
   }
   if (def.phases.some((p) => p.type === 'choose' && p.pass?.counter === counterId)) uses.push('パスでもらえるもの');
   if (def.end.goals?.some((g) => g.counter === counterId)) uses.push('終わり方');
+  for (const c of def.counters) if (c.sumOf?.includes(counterId)) uses.push(`合計の数値「${c.name}」`);
   if (def.victory.counter === counterId) uses.push('勝敗');
   if (def.victory.tiebreak === counterId) uses.push('同点のときに比べる数値');
   return uses;

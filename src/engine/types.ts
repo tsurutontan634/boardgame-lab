@@ -61,7 +61,17 @@ export type Visibility = 'all' | 'scores' | 'hidden';
 export type StackRule = 'single' | 'match' | 'multiply';
 
 /** 駒やカードの色。木のコマによくある色から選ぶ。 */
-export type PaletteColor = 'red' | 'blue' | 'green' | 'yellow' | 'purple' | 'orange' | 'pink' | 'gray';
+export type PaletteColor =
+  | 'red'
+  | 'blue'
+  | 'green'
+  | 'yellow'
+  | 'purple'
+  | 'orange'
+  | 'pink'
+  | 'gray'
+  | 'cyan'
+  | 'brown';
 
 /** 数値を表すトークンの形。 */
 export type TokenKind = 'coin' | 'star' | 'heart' | 'cube' | 'gem';
@@ -72,6 +82,15 @@ export interface CounterDef {
   initial: number;
   /** 画面で使うトークンの形。省略すると四角いコマ。動きには影響しない。 */
   token?: TokenKind;
+  /** トークンの色。省略すると形ごとの色。動きには影響しない。 */
+  color?: PaletteColor;
+  /** 上限。これより大きくならない（超えたぶんは捨てる）。省略すると上限なし。 */
+  max?: number;
+  /**
+   * この数値を、ほかの数値の合計にする（例：10色の点の合計）。
+   * 自分では増減せず、ここに並べた数値が増減したぶんだけ動く。最初の数も、並べた数値の最初の数の合計になる。
+   */
+  sumOf?: string[];
 }
 
 export interface CardDef {

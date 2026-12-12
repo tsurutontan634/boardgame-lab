@@ -50,6 +50,29 @@ export function validateDef(def: GameDef): Issue[] {
     if (c.name.trim() === '') warning(`counters.${c.id}`, '名前が空の数値があります。');
     if (c.initial < 0) error(`counters.${c.id}`, `「${c.name}」の最初の数がマイナスです。`);
     if (c.initial > LIMITS.amount) error(`counters.${c.id}`, `「${c.name}」の最初の数は${LIMITS.amount}までにしてください。`);
+    if (c.max !== undefined) {
+      if (c.max < 1) error(`counters.${c.id}`, `「${c.name}」の上限は1以上にしてください。`);
+      else if (c.initial > c.max) error(`counters.${c.id}`, `「${c.name}」の最初の数が上限より大きくなっています。`);
+    }
+    if (c.sumOf) {
+      for (const part of c.sumOf) {
+        const target = def.counters.find((x) => x.id === part);
+        if (!target) error(`counters.${c.id}`, `「${c.name}」は合計の数値ですが、合計に入れる数値「${part}」がありません。`);
+        else if (target.sumOf) error(`counters.${c.id}`, `「${c.name}」の合計に、別の合計の数値「${target.name}」は入れられません。`);
+        else if (target.id === c.id) error(`counters.${c.id}`, `「${c.name}」の合計に、自分自身は入れられません。`);
+      }
+    }
+  }
+  // 合計の数値は、カードの効果やパスでは動かない
+  const sums = new Set(def.counters.filter((c) => c.sumOf).map((c) => c.id));
+  if (sums.size > 0) {
+    for (const card of [...def.cards, ...(def.specials ?? [])]) {
+      for (const e of card.effects) {
+        const a = e.action;
+        const hit = (a.type === 'gain' && sums.has(a.counter)) || (a.type === 'convert' && (sums.has(a.from) || sums.has(a.to)));
+        if (hit) warning(`cards.${card.id}`, `「${card.name}」の効果が合計の数値を動かそうとしています。合計の数値は、合計に入れた数値が動いたときだけ動きます。`);
+      }
+    }
   }
 
   for (const card of def.cards) {

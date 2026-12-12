@@ -471,6 +471,34 @@
 .sheet-specials {
   margin-top: 3mm;
 }
+.sheet-tracks {
+  margin-bottom: 3mm;
+}
+.sheet-track-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 4mm;
+}
+.sheet-track-name {
+  width: 1%;
+  white-space: nowrap;
+}
+.sheet-track {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.9mm;
+}
+.sheet-track-group {
+  display: inline-flex;
+  gap: 0.25mm;
+}
+/* 20マスが1行に収まるように、少し小さくする */
+.sheet-track .sheet-box,
+.sheet-half .sheet-track .sheet-box {
+  width: 3mm;
+  height: 3mm;
+  border-radius: 0.5mm;
+}
 .sheet-specials .sheet-h {
   display: flex;
   align-items: center;
