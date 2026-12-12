@@ -17,7 +17,19 @@ import {
   type PlayerState,
 } from '../engine';
 import { navigate, newSeed, routeToHash } from './route';
-import { EffectRow, FieldSlot, HandPanel, Mat, PassSlot, PhaseStrip, Piles, RoundTrack, UpcomingRow, signed } from './table/parts';
+import {
+  EffectRow,
+  FieldSlot,
+  HandPanel,
+  Mat,
+  PassSlot,
+  PhaseStrip,
+  Piles,
+  RoundTrack,
+  SpecialMat,
+  UpcomingRow,
+  signed,
+} from './table/parts';
 import { CounterIcon, Meeple, playerColor } from './table/pieces';
 
 interface Props {
@@ -119,7 +131,9 @@ export function SoloPlay({ def, players, seed, editable = false }: Props) {
     ? 'ゲームが終わりました。'
     : ready
       ? '全員が選びました。「公開する」を押すと、選んだカードが各自の場に置かれます。'
-      : `${active.name}の番です。場からカードを1枚選ぶか、パスしてください。`;
+      : state.specialField.length > 0
+        ? `${active.name}の番です。場のカードか特殊カードを1枚選ぶか、パスしてください。`
+        : `${active.name}の番です。場からカードを1枚選ぶか、パスしてください。`;
 
   return (
     <div className="play">
@@ -141,6 +155,7 @@ export function SoloPlay({ def, players, seed, editable = false }: Props) {
               deck={state.deck.length}
               discard={state.discard.length}
               effect={{ deck: state.effectDeck.length, discard: state.effectDiscard.length }}
+              special={state.specialDeck.length}
             />
           </div>
 
@@ -151,7 +166,16 @@ export function SoloPlay({ def, players, seed, editable = false }: Props) {
             {coach}
           </p>
 
-          {playing && <EffectRow def={def} cards={state.effectField} tableau={active.tableau} who={active.name} />}
+          {playing && (
+            <EffectRow
+              def={def}
+              cards={state.effectField}
+              extra={state.effectExtra}
+              tableau={active.tableau}
+              slots={active.slots ?? 0}
+              who={active.name}
+            />
+          )}
 
           {playing ? (
             <div className="field" role="group" aria-label="場">
@@ -179,7 +203,9 @@ export function SoloPlay({ def, players, seed, editable = false }: Props) {
                   onChoose={() => choose(passOption.choice)}
                 />
               )}
-              {state.field.length === 0 && <p className="field-empty">場にカードがありません。</p>}
+              {state.field.length === 0 && state.specialField.length === 0 && (
+                <p className="field-empty">場にカードがありません。</p>
+              )}
             </div>
           ) : (
             <ResultBoard def={def} state={state} players={players} onRestart={restart} />
@@ -208,6 +234,14 @@ export function SoloPlay({ def, players, seed, editable = false }: Props) {
             seat={seat}
             tableau={active.tableau}
             // 直前のラウンドで置いたカードには NEW を付ける
+            newestRound={state.status === 'ended' ? state.round : state.round - 1}
+          />
+          <SpecialMat
+            def={def}
+            name={active.name}
+            seat={seat}
+            specials={active.specials ?? []}
+            slots={active.slots ?? 0}
             newestRound={state.status === 'ended' ? state.round : state.round - 1}
           />
           {usesManual(def) && (

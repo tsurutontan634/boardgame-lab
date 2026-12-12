@@ -2,11 +2,14 @@
 // 進行役の画面とシートは、どちらもここで作ったものを並べるだけ。
 
 import { describeAction, describeCost, describeEndFlags, describeRules, timingLabel, PHASE_LABEL } from './describe';
-import { DEFAULT_STACK, endsWhenDeckEmpty, revealCount, usesEffectPile } from './engine';
+import { DEFAULT_STACK, endsWhenDeckEmpty, givesSlot, revealCount, specialCards, usesEffectPile } from './engine';
 import type { Action, CardDef, CounterDef, GameDef, PhaseDef, StackRule } from './types';
 
 function cardOf(def: GameDef, id: string): CardDef {
-  return def.cards.find((c) => c.id === id) ?? { id, name: id, copies: 0, effects: [] };
+  return (
+    def.cards.find((c) => c.id === id) ??
+    def.specials?.find((c) => c.id === id) ?? { id, name: id, copies: 0, effects: [] }
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -67,6 +70,11 @@ export function describeFinish(def: GameDef): string[] {
     const effects = card.effects.filter((e) => e.when === 'gameEnd').map((e) => paperAction(def, e.action));
     lines.push(`「${card.name}」に印がある人：印1つにつき ${effects.join('、')}`);
   }
+  const endSpecials = specialCards(def).filter((c) => c.copies > 0 && c.effects.some((e) => e.when === 'gameEnd'));
+  for (const card of endSpecials) {
+    const effects = card.effects.filter((e) => e.when === 'gameEnd').map((e) => paperAction(def, e.action));
+    lines.push(`特殊カード「${card.name}」を持っている人：1枚につき ${effects.join('、')}`);
+  }
   const score = def.counters.find((c) => c.id === def.victory.counter)?.name ?? def.victory.counter;
   lines.push(`${score}を数えて、シートの「最後の${score}」に書く。`);
   const tiebreak = def.victory.tiebreak
@@ -86,6 +94,13 @@ export const SHEET_MAX_ROUNDS = 16;
 export const SHEET_SMALL_ROUNDS = 12;
 /** 印の欄の数の上限。 */
 export const SHEET_MAX_MARKS = 8;
+/**
+ * 特殊カードを1種類ずつ並べるのは、この種類数まで。これより多いゲームは、
+ * 持っている特殊カードの名前を書きこむ空欄にする（シートに収まらないため）。
+ */
+export const SHEET_MAX_SPECIAL_KINDS = 8;
+/** 特殊カードの名前を書きこむ空欄の行数。 */
+export const SHEET_SPECIAL_BLANK_ROWS = 6;
 
 export interface SheetCard {
   card: CardDef;
@@ -116,6 +131,22 @@ export interface Sheet {
   scoreName: string;
   /** 「選んだカード」の列の見出し。 */
   pickLabel: string;
+  /**
+   * 特殊カードの欄。使わないゲームでは null。
+   * list：種類ごとに並べ、選んだらチェックする / blank：選んだ特殊カードの名前を書きこむ空欄（種類が多いとき）。
+   */
+  specials: { mode: 'list'; cards: SheetCard[] } | { mode: 'blank'; rows: number } | null;
+  /** 拡張枠を増やす特殊カード（やカード）があるか。あれば、拡張枠の数を書く欄を出す。 */
+  slots: boolean;
+}
+
+function sheetCard(def: GameDef, card: CardDef, marks: number): SheetCard {
+  return {
+    card,
+    marks,
+    cost: card.cost && card.cost.amount > 0 ? describeCost(def, card) : null,
+    effects: card.effects.map((e) => ({ when: timingLabel(e.when), text: paperAction(def, e.action) })),
+  };
 }
 
 /**
@@ -145,14 +176,21 @@ export function buildSheet(def: GameDef): Sheet {
   const twoPiles = usesEffectPile(def);
   const cards: SheetCard[] = def.cards
     .filter((c) => c.copies > 0)
-    .map((card) => ({
-      card,
+    .map((card) =>
       // 効果の山のゲームでは、場に出る回数（＝枚数）より多くは選べない。
       // 山を切り直すゲームでは同じカードが何度も出るので、少ない種類にも3つは用意する。
-      marks: Math.min(SHEET_MAX_MARKS, twoPiles ? card.copies : Math.max(3, card.copies)),
-      cost: card.cost && card.cost.amount > 0 ? describeCost(def, card) : null,
-      effects: card.effects.map((e) => ({ when: timingLabel(e.when), text: paperAction(def, e.action) })),
-    }));
+      sheetCard(def, card, Math.min(SHEET_MAX_MARKS, twoPiles ? card.copies : Math.max(3, card.copies))),
+    );
+
+  // 特殊カードは表になるたびにゲームから除くので、選べるのは多くても枚数ぶん
+  const specialKinds = specialCards(def).filter((c) => c.copies > 0);
+  const specials: Sheet['specials'] =
+    specialKinds.length === 0
+      ? null
+      : specialKinds.length <= SHEET_MAX_SPECIAL_KINDS
+        ? { mode: 'list', cards: specialKinds.map((card) => sheetCard(def, card, Math.min(SHEET_MAX_MARKS, card.copies))) }
+        : { mode: 'blank', rows: SHEET_SPECIAL_BLANK_ROWS };
+  const slots = [...def.cards, ...specialKinds].some((c) => c.copies > 0 && givesSlot(c));
 
   const longest = longestGame(def);
   const rounds = Math.max(1, Math.min(SHEET_MAX_ROUNDS, longest ?? 12));
@@ -170,5 +208,7 @@ export function buildSheet(def: GameDef): Sheet {
     rules: describeRules(def),
     scoreName: score?.name ?? def.victory.counter,
     pickLabel: twoPiles ? '印を付けたカード' : '取ったカード',
+    specials,
+    slots,
   };
 }

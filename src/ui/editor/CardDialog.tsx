@@ -17,6 +17,8 @@ import { ColorPicker, CounterSelect, EMOJI_CHOICES, Field, Stepper } from './fie
 interface Props {
   def: GameDef;
   card: CardDef;
+  /** 特殊カードを編集しているか。言い方と、選べる「いつ」が変わる。 */
+  special?: boolean;
   /** カードの種類が上限に達していると複製できない。 */
   canDuplicate: boolean;
   onChange: (card: CardDef) => void;
@@ -26,7 +28,9 @@ interface Props {
 }
 
 /** カード1枚を編集するダイアログ。左で入力し、右に仕上がりを出す。変更はすぐ反映される。 */
-export function CardDialog({ def, card, canDuplicate, onChange, onDuplicate, onDelete, onClose }: Props) {
+export function CardDialog({ def, card, special = false, canDuplicate, onChange, onDuplicate, onDelete, onClose }: Props) {
+  const what = special ? '特殊カード' : 'カード';
+  const pile = special ? '特殊カードの山' : '山札';
   const ref = useRef<HTMLDialogElement>(null);
   // 入力欄の中から外へドラッグして離しただけでは閉じないよう、押し始めた場所も見る
   const pressedOutside = useRef(false);
@@ -46,7 +50,7 @@ export function CardDialog({ def, card, canDuplicate, onChange, onDuplicate, onD
     <dialog
       ref={ref}
       className="card-dialog"
-      aria-label={`カード「${card.name}」を編集`}
+      aria-label={`${what}「${card.name}」を編集`}
       onClose={onClose}
       onMouseDown={(e) => {
         pressedOutside.current = e.target === ref.current;
@@ -58,7 +62,7 @@ export function CardDialog({ def, card, canDuplicate, onChange, onDuplicate, onD
     >
       <div className="card-dialog-inner">
         <header className="card-dialog-head">
-          <h2>カードを編集</h2>
+          <h2>{what}を編集</h2>
           <button type="button" className="button is-primary" onClick={() => ref.current?.close()}>
             できた
           </button>
@@ -66,7 +70,7 @@ export function CardDialog({ def, card, canDuplicate, onChange, onDuplicate, onD
 
         <div className="card-dialog-body">
           <div className="card-dialog-preview" aria-hidden="true">
-            <GameCard def={def} card={card} footer={`山札に${card.copies}枚`} />
+            <GameCard def={def} card={card} footer={`${pile}に${card.copies}枚`} />
           </div>
 
           <div className="card-dialog-form">
@@ -79,7 +83,7 @@ export function CardDialog({ def, card, canDuplicate, onChange, onDuplicate, onD
                   onChange={(e) => set({ name: e.target.value })}
                 />
               </Field>
-              <Field label="山札に入る枚数">
+              <Field label={`${pile}に入る枚数`}>
                 <Stepper label="枚数" value={card.copies} max={LIMITS.copies} onChange={(copies) => set({ copies })} />
               </Field>
             </div>
@@ -149,6 +153,7 @@ export function CardDialog({ def, card, canDuplicate, onChange, onDuplicate, onD
                       def={def}
                       effect={effect}
                       tags={tags}
+                      special={special}
                       onChange={(next) => setEffect(i, next)}
                       onRemove={() => set({ effects: card.effects.filter((_, j) => j !== i) })}
                     />
@@ -179,10 +184,10 @@ export function CardDialog({ def, card, canDuplicate, onChange, onDuplicate, onD
 
             <div className="card-dialog-foot">
               <button type="button" className="button is-small" disabled={!canDuplicate} onClick={onDuplicate}>
-                このカードを複製
+                この{what}を複製
               </button>
               <button type="button" className="button is-small is-danger" onClick={onDelete}>
-                このカードを削除
+                この{what}を削除
               </button>
             </div>
           </div>
@@ -296,11 +301,14 @@ interface EffectEditorProps {
   def: GameDef;
   effect: CardEffect;
   tags: string[];
+  /** 特殊カードの効果なら true。特殊カードは効果の山に入らないので「効果の山から出たとき」は出さない。 */
+  special?: boolean;
   onChange: (effect: CardEffect) => void;
   onRemove: () => void;
 }
 
-function EffectEditor({ def, effect, tags, onChange, onRemove }: EffectEditorProps) {
+function EffectEditor({ def, effect, tags, special = false, onChange, onRemove }: EffectEditorProps) {
+  const timings = special ? TIMINGS.filter((t) => t !== 'onReveal' || effect.when === 'onReveal') : TIMINGS;
   const first = def.counters[0]?.id ?? '';
   const second = def.counters[1]?.id ?? first;
   const { action } = effect;
@@ -328,7 +336,7 @@ function EffectEditor({ def, effect, tags, onChange, onRemove }: EffectEditorPro
         <label className="slot">
           <span className="slot-name">いつ</span>
           <select value={effect.when} onChange={(e) => onChange({ ...effect, when: e.target.value as CardEffect['when'] })}>
-            {TIMINGS.map((timing) => (
+            {timings.map((timing) => (
               <option key={timing} value={timing}>
                 {timingLabel(timing)}
               </option>

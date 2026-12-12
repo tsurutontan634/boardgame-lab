@@ -12,6 +12,7 @@ import {
   endTable,
   isShownStep,
   replayTable,
+  specialCards,
   type GameDef,
   type GameState,
   type PhaseDef,
@@ -43,7 +44,7 @@ function grouped(def: GameDef, ids: readonly string[]) {
     counts.set(id, (counts.get(id) ?? 0) + 1);
   }
   return order.flatMap((id) => {
-    const card = def.cards.find((c) => c.id === id);
+    const card = def.cards.find((c) => c.id === id) ?? def.specials?.find((c) => c.id === id);
     return card ? [{ card, count: counts.get(id)! }] : [];
   });
 }
@@ -151,6 +152,7 @@ export function PaperHost({ def, seed, steps: initialSteps }: Props) {
               deck={state.deck.length}
               discard={state.discard.length}
               effect={{ deck: state.effectDeck.length, discard: state.effectDiscard.length }}
+              special={state.specialDeck.length}
             />
           </div>
 
@@ -342,6 +344,7 @@ function Stage({ def, state, step, left, limit }: StageProps) {
             </ul>
           </>
         )}
+        {state.effectExtra.length > 0 && <ExtraSlots def={def} cards={state.effectExtra} />}
       </div>
     );
   }
@@ -351,6 +354,11 @@ function Stage({ def, state, step, left, limit }: StageProps) {
     const choosing = phase.type === 'choose';
     const pass = choosing && phase.pass ? `パスした人は ${counterName(def, phase.pass.counter)} +${phase.pass.amount}。` : '';
     const paid = def.cards.some((c) => c.cost && c.cost.amount > 0);
+    const specials = choosing ? grouped(def, state.specialField) : [];
+    const special =
+      specials.length > 0
+        ? '場のカードの代わりに、特殊カードを選んでもよい（どちらか1つ）。特殊カードを選んだ人は、シートの特殊カードの欄にチェックして、効果を受け取ってください。'
+        : '';
     return (
       <div className="paper-panel">
         <div className="paper-head">
@@ -362,7 +370,7 @@ function Stage({ def, state, step, left, limit }: StageProps) {
           )}
           {choosing && left === null && <span className="paper-clock is-idle">目安 {limit}秒</span>}
         </div>
-        {state.field.length === 0 ? (
+        {state.field.length === 0 && specials.length === 0 ? (
           <p className="paper-sub">
             {choosing ? '場にカードがないので、このラウンドは選べません。' : '場に出せるカードがありません。'}
           </p>
@@ -370,13 +378,19 @@ function Stage({ def, state, step, left, limit }: StageProps) {
           <>
             <p className="paper-sub">
               {choosing
-                ? `場から1枚選んで、シートのそのカードの印を1つぬってください。${paid ? 'コストを払えるカードだけ選べます。' : ''}選ばないこと（パス）もできます。${pass}同じカードを何人が選んでもかまいません。`
+                ? `場から1枚選んで、シートのそのカードの印を1つぬってください。${paid ? 'コストを払えるカードだけ選べます。' : ''}${special}選ばないこと（パス）もできます。${pass}同じカードを何人が選んでもかまいません。`
                 : 'このあと、この中から選びます。'}
             </p>
             <ul className="paper-cards is-field">
               {cards.map(({ card, count }) => (
                 <li key={card.id}>
                   <GameCard def={def} card={card} badge={count > 1 ? <span className="times">×{count}</span> : undefined} />
+                </li>
+              ))}
+              {specials.map(({ card }) => (
+                <li key={`special-${card.id}`} className="field-slot is-special is-show">
+                  <span className="special-tag">特殊カード</span>
+                  <GameCard def={def} card={card} />
                 </li>
               ))}
             </ul>
@@ -388,7 +402,9 @@ function Stage({ def, state, step, left, limit }: StageProps) {
   }
 
   // 効果を処理する
-  const live = def.cards.filter((c) => c.copies > 0 && c.effects.some((e) => e.when === 'everyRound' || e.when === 'onceNext'));
+  const live = [...def.cards, ...specialCards(def)].filter(
+    (c) => c.copies > 0 && c.effects.some((e) => e.when === 'everyRound' || e.when === 'onceNext'),
+  );
   return (
     <div className="paper-panel">
       <h2 className="paper-title">効果を処理する</h2>
@@ -404,6 +420,38 @@ function Stage({ def, state, step, left, limit }: StageProps) {
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+/** 拡張枠に置かれたカード。拡張枠を持っている人だけが、印があれば効果を受け取る。 */
+function ExtraSlots({ def, cards }: { def: GameDef; cards: readonly string[] }) {
+  return (
+    <div className="paper-extra">
+      <p className="paper-sub">
+        <b>拡張枠に {cards.length}枚：</b>
+        拡張枠を持っている人だけが受け取れます（枠1は拡張枠1つ以上、枠2は2つ以上の人）。
+      </p>
+      <ul className="paper-calls is-many">
+        {cards.map((id, j) => {
+          const [group] = describeRevealed(def, [id]);
+          return (
+            <li key={j} className={group.effects.length > 0 ? 'is-live' : 'is-quiet'}>
+              <MiniCard card={group.card} />
+              <div className="paper-call">
+                <b>
+                  枠{j + 1}「{group.card.name}」
+                </b>
+                {group.effects.length > 0 ? (
+                  <span className="paper-effect">{group.effects.join('、')}</span>
+                ) : (
+                  <span className="paper-none">出ても何も起きません</span>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

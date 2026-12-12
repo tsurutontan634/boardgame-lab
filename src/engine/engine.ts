@@ -847,9 +847,12 @@ export function adjustCounter(def: GameDef, state: GameState, player: number, co
 // 誰が何を選んだかをサイトは知らないので、プレイヤーのいない卓として扱い、
 // 進行役が押すたびに手順を1つずつ進める。
 
-/** 進行役の画面で止まって見せる手順。「場を片づける」は見せるものがないので、止まらずに通る。 */
+/**
+ * 進行役の画面で止まって見せる手順。「場を片づける」は見せるものがないので、止まらずに通る。
+ * 「特殊カードを表にする」も止まらずに通り、表になった特殊カードは「選ぶ時間」に場のカードと一緒に見せる。
+ */
 export function isShownStep(phase: PhaseDef): boolean {
-  return phase.type !== 'clear';
+  return phase.type !== 'clear' && phase.type !== 'special';
 }
 
 /** プレイヤーのいない卓を用意する。山を切るだけで、まだ何もめくらない。 */

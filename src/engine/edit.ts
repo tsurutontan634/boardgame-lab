@@ -71,16 +71,49 @@ export function copyGame(def: GameDef, id: string, name: string): GameDef {
   return { ...structuredClone(def), id, name };
 }
 
+/** カードと特殊カードの id（どちらとも重ならない id を作るときに使う）。 */
+export function allCardIds(def: GameDef): string[] {
+  return [...def.cards, ...(def.specials ?? [])].map((c) => c.id);
+}
+
 /** 新しいカード。最初は効果なしの無料カード。 */
 export function newCard(def: GameDef): CardDef {
   return {
-    id: freshId('c', def.cards.map((c) => c.id)),
+    id: freshId('c', allCardIds(def)),
     name: '新しいカード',
     icon: '🃏',
     color: 'gray',
     copies: 3,
     effects: [],
   };
+}
+
+/** 新しい特殊カード。最初は「選んだとき」に1つめの数値+1。 */
+export function newSpecial(def: GameDef): CardDef {
+  const counter = def.counters[0]?.id;
+  return {
+    id: freshId('s', allCardIds(def)),
+    name: '新しい特殊カード',
+    icon: '✨',
+    color: 'yellow',
+    copies: 1,
+    effects: counter
+      ? [{ when: 'onAcquire', action: { type: 'gain', counter, amount: { type: 'fixed', value: 1 } } }]
+      : [],
+  };
+}
+
+/**
+ * 特殊カードを足す。特殊カードを表にするフェーズがなければ、最初の「全員が同時に選ぶ」の前に足す
+ * （選ぶ前に表になっていないと、特殊カードは選べないため）。
+ */
+export function addSpecial(def: GameDef, card: CardDef): GameDef {
+  const specials = [...(def.specials ?? []), card];
+  if (def.phases.some((p) => p.type === 'special')) return { ...def, specials };
+  const choose = def.phases.findIndex((p) => p.type === 'choose');
+  const at = choose === -1 ? def.phases.length : choose;
+  const phases = [...def.phases.slice(0, at), { type: 'special' as const }, ...def.phases.slice(at)];
+  return { ...def, specials, phases };
 }
 
 /** 新しい数値。 */

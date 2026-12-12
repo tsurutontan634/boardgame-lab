@@ -8,6 +8,8 @@ import {
   VISIBILITIES,
   VISIBILITY_HINT,
   VISIBILITY_LABEL,
+  addSpecial,
+  allCardIds,
   counterUses,
   describeEndFlags,
   describePhase,
@@ -15,6 +17,7 @@ import {
   freshId,
   newCard,
   newCounter,
+  newSpecial,
   usesEffectPile,
   validateDef,
   type CardDef,
@@ -49,6 +52,8 @@ function issueTarget(where: string): { section: string; cardId?: string } {
       return { section: 'ed-counters' };
     case 'cards':
       return { section: 'ed-cards', cardId: rest };
+    case 'specials':
+      return { section: 'ed-specials', cardId: rest };
     case 'phases':
       return { section: 'ed-flow' };
     default:
@@ -106,37 +111,59 @@ export function EditorPage({ def }: { def: GameDef }) {
   const errors = issues.filter((i) => i.level === 'error');
   const warnings = issues.filter((i) => i.level === 'warning');
   const [editing, setEditing] = useState<string | null>(null);
-  const editingCard = def.cards.find((c) => c.id === editing);
+  const specials = def.specials ?? [];
+  const editingSpecial = specials.find((c) => c.id === editing);
+  const editingCard = def.cards.find((c) => c.id === editing) ?? editingSpecial;
 
   const openIssue = (issue: Issue) => {
     const target = issueTarget(issue.where);
     scrollToSection(target.section);
-    if (target.cardId && def.cards.some((c) => c.id === target.cardId)) setEditing(target.cardId);
+    if (target.cardId && allCardIds(def).includes(target.cardId)) setEditing(target.cardId);
   };
 
-  const setCard = (card: CardDef) => update({ ...def, cards: def.cards.map((c) => (c.id === card.id ? card : c)) });
+  /** 編集しているカードが入っている並び（ふつうのカードか、特殊カードか）を書き換える。 */
+  const withList = (special: boolean, change: (list: CardDef[]) => CardDef[]): GameDef =>
+    special ? { ...def, specials: change(specials) } : { ...def, cards: change(def.cards) };
+
+  const setCard = (card: CardDef) =>
+    update(withList(specials.some((c) => c.id === card.id), (list) => list.map((c) => (c.id === card.id ? card : c))));
   const addCard = () => {
     const card = newCard(def);
     update({ ...def, cards: [...def.cards, card] });
     setEditing(card.id);
   };
+  const addSpecialCard = () => {
+    const card = newSpecial(def);
+    update(addSpecial(def, card));
+    setEditing(card.id);
+  };
   const duplicateCard = (card: CardDef) => {
+    const special = specials.some((c) => c.id === card.id);
     const copy: CardDef = {
       ...structuredClone(card),
-      id: freshId('c', def.cards.map((c) => c.id)),
+      id: freshId(special ? 's' : 'c', allCardIds(def)),
       name: `${card.name}のコピー`.slice(0, LIMITS.nameLength),
     };
-    const at = def.cards.findIndex((c) => c.id === card.id);
-    update({ ...def, cards: [...def.cards.slice(0, at + 1), copy, ...def.cards.slice(at + 1)] });
+    update(
+      withList(special, (list) => {
+        const at = list.findIndex((c) => c.id === card.id);
+        return [...list.slice(0, at + 1), copy, ...list.slice(at + 1)];
+      }),
+    );
     setEditing(copy.id);
   };
   const deleteCard = (card: CardDef) => {
     setEditing(null);
-    update({ ...def, cards: def.cards.filter((c) => c.id !== card.id) });
+    const special = specials.some((c) => c.id === card.id);
+    const next = withList(special, (list) => list.filter((c) => c.id !== card.id));
+    if (special && next.specials?.length === 0) delete next.specials;
+    update(next);
   };
 
   const totalCards = def.cards.reduce((sum, c) => sum + Math.max(0, c.copies), 0);
+  const totalSpecials = specials.reduce((sum, c) => sum + Math.max(0, c.copies), 0);
   const canAddCard = def.cards.length < LIMITS.cardKinds;
+  const canAddSpecial = specials.length < LIMITS.specialKinds;
   const blockedNote = errors.length > 0 ? 'エラーを直すと試せます。' : null;
 
   const play = () => navigate({ screen: 'play', gameId: def.id, players: soloPlayers(def), seed: newSeed() });
@@ -187,6 +214,39 @@ export function EditorPage({ def }: { def: GameDef }) {
                     ＋
                   </span>
                   カードを足す
+                </button>
+              )}
+            </div>
+          </section>
+
+          <section className="ed-section" id="ed-specials">
+            <SectionHead
+              step={3}
+              title="特殊カード（なくてもよい）"
+              note={
+                specials.length === 0
+                  ? '選ぶ山とは別の「特殊カードの山」に入るカード。毎ラウンド1枚が表になり、場のカードの代わりに選べます。選んだ人だけが持ち、効果を得ます。足すと、1ラウンドの流れに「特殊カードを表にする」も足します。'
+                  : `特殊カードの山に入るカード。いま${specials.length}種類・合計${totalSpecials}枚です。表になった特殊カードは、ラウンドの終わりにゲームから除きます。`
+              }
+            />
+            <div className="card-grid">
+              {specials.map((card) => (
+                <div className="card-tile" key={card.id}>
+                  <GameCard def={def} card={card} footer={`特殊カードの山に${card.copies}枚`} />
+                  <button
+                    type="button"
+                    className="card-tile-hit"
+                    aria-label={`特殊カード「${card.name}」を編集`}
+                    onClick={() => setEditing(card.id)}
+                  />
+                </div>
+              ))}
+              {canAddSpecial && (
+                <button type="button" className="card-add" onClick={addSpecialCard}>
+                  <span className="card-add-plus" aria-hidden="true">
+                    ＋
+                  </span>
+                  特殊カードを足す
                 </button>
               )}
             </div>
@@ -276,7 +336,8 @@ export function EditorPage({ def }: { def: GameDef }) {
         <CardDialog
           def={def}
           card={editingCard}
-          canDuplicate={canAddCard}
+          special={editingSpecial !== undefined}
+          canDuplicate={editingSpecial ? canAddSpecial : canAddCard}
           onChange={setCard}
           onDuplicate={() => duplicateCard(editingCard)}
           onDelete={() => deleteCard(editingCard)}

@@ -132,6 +132,21 @@
   align-items: center;
   padding: 8px 10px;
 }
+/* 拡張枠に置かれたカード。ふつうの枠と分けて、点線の下に並べる */
+.paper-extra {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0 8px;
+  padding: 10px 12px;
+  border: 2px dashed #d4a72c;
+  border-radius: 14px;
+}
+.paper-cards .field-slot.is-special {
+  position: relative;
+  width: auto;
+  animation: none;
+}
 .paper-calls > li > .gcard {
   flex: none;
   width: 148px;
@@ -453,6 +468,25 @@
   border-radius: 1.5mm;
 }
 /* 終わり方（終了フラグ）：当てはまったものに印を付けられるように、四角を添える */
+.sheet-specials {
+  margin-top: 3mm;
+}
+.sheet-specials .sheet-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2mm;
+}
+.sheet-slots {
+  display: inline-flex;
+  align-items: center;
+  gap: 1mm;
+  font-size: 8pt;
+  font-weight: 400;
+}
+.sheet-special-blank td {
+  height: 6mm;
+}
 .sheet-flags {
   margin-top: 3mm;
   padding: 1.5mm 2mm;

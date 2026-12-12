@@ -710,6 +710,45 @@
 .field-slot.is-locked {
   cursor: not-allowed;
 }
+/* 特殊カード：場のカードと見分けられるように、上に札を付け、金色の縁で囲む */
+.field-slot.is-special {
+  margin-left: 14px;
+}
+.field-slot.is-special .gcard {
+  outline: 3px double #d4a72c;
+  outline-offset: 2px;
+}
+.special-tag {
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  z-index: 2;
+  transform: translateX(-50%);
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: #d4a72c;
+  color: #2b2210;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pile.is-special .pile-stack {
+  background: repeating-linear-gradient(45deg, #8a6a12 0 4px, #d4a72c 4px 8px);
+}
+.effect-extra {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(243, 238, 224, 0.35);
+}
+.effect-extra-title {
+  margin: 0 0 8px;
+  color: var(--felt-ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+.special-mat .mat-count + .mat-count {
+  margin-left: 6px;
+}
 .field-slot.is-locked .gcard {
   filter: saturate(0.35) brightness(0.8);
 }

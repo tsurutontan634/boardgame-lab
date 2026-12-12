@@ -1,6 +1,12 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
+  addSpecial,
+  buildSheet,
   choiceOptions,
+  describeFinish,
+  newSpecial,
   createGame,
   createTable,
   describeRules,
@@ -16,7 +22,11 @@ import {
   type GameDef,
   type GameState,
 } from '../src/engine';
+import { games } from '../src/games';
+import { sampleThreePiles } from '../src/games/sample-three-piles';
 import { DEFAULT_SETTINGS } from '../src/online/protocol';
+import { EditorPage } from '../src/ui/editor/EditorPage';
+import { SheetPage } from '../src/ui/paper/SheetPage';
 import { choose, createRoom, sharedView, start, youView } from '../src/online/room';
 
 const PASS: Choice = { type: 'pass' };
@@ -224,11 +234,13 @@ describe('拡張枠', () => {
     const def = makeDef([slot()]);
     let s = createTable(def, 3);
     expect(s.specialDeck).toHaveLength(5);
-    // 1ラウンド目：効果の山（空）→ 場 → 特殊カード（拡張枠）→ 選ぶ
-    const first = replayTable(def, 3, 4);
+    // 1ラウンド目：効果の山（空）→ 場 → 選ぶ。特殊カード（拡張枠）は止まらずに表になり、選ぶ時間に見せる
+    const first = replayTable(def, 3, 3);
+    expect(first.step?.phase.type).toBe('choose');
+    expect(first.state.specialField).toEqual(['slot']);
     expect(first.state.slotsShown).toBe(1);
     // 2ラウンド目の効果の山：ふつうの枠1枚と、別の枠1枚
-    const second = replayTable(def, 3, 5);
+    const second = replayTable(def, 3, 4);
     expect(second.step?.phase.type).toBe('trigger');
     expect(second.state.effectField).toHaveLength(1);
     expect(second.state.effectExtra).toHaveLength(1);
@@ -274,6 +286,54 @@ describe('定義の読み書きとチェック、ルール文', () => {
     expect(text).toContain('特殊カードを表にする：');
     expect(text).toContain('表になっている特殊カードを選んでもよい');
     expect(text).toContain('拡張枠の数だけ余分にめくって別の枠に置く');
+  });
+});
+
+describe('見本「みっつの山」', () => {
+  it('見本の一覧に入っていて、エラーがない', () => {
+    expect(games.map((g) => g.id)).toContain('sample-three-piles');
+    expect(validateDef(sampleThreePiles).filter((i) => i.level === 'error')).toEqual([]);
+  });
+
+  it('ボットが最後まで遊べる', () => {
+    const report = simulate(sampleThreePiles, { players: 4, games: 4, seed: 1 });
+    expect(report.games).toBe(4);
+    expect(report.endCodes.limit).toBe(0);
+  });
+
+  it('シートに特殊カードのチェック欄と、拡張枠の欄が出る', () => {
+    const sheet = buildSheet(sampleThreePiles);
+    expect(sheet.specials?.mode).toBe('list');
+    expect(sheet.slots).toBe(true);
+    const html = renderToStaticMarkup(createElement(SheetPage, { def: sampleThreePiles }));
+    expect(html).toContain('特殊カード（選んだらチェック）');
+    expect(html).toContain('拡張枠');
+    expect(html).toContain('記念碑');
+  });
+
+  it('特殊カードの種類が多いゲームでは、シートは名前を書きこむ空欄になる', () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ ...purse(1), id: `p${i}`, name: `財布${i}` }));
+    const sheet = buildSheet(makeDef(many));
+    expect(sheet.specials).toEqual({ mode: 'blank', rows: 6 });
+  });
+
+  it('紙の「ゲーム終了」に、特殊カードのゲーム終了時の効果が入る', () => {
+    expect(describeFinish(sampleThreePiles).join('\n')).toContain('特殊カード「記念碑」を持っている人：1枚につき 得点+6');
+  });
+
+  it('エディタに特殊カードの区切りが出て、特殊カードを編集できる', () => {
+    const html = renderToStaticMarkup(createElement(EditorPage, { def: sampleThreePiles }));
+    expect(html).toContain('特殊カード（なくてもよい）');
+    expect(html).toContain('特殊カード「拡張枠」を編集');
+  });
+
+  it('特殊カードを足すと、選ぶ前に「特殊カードを表にする」も足す', () => {
+    const def = makeDef([], { specials: undefined, phases: [{ type: 'reveal', count: 3 }, { type: 'choose' }] });
+    const next = addSpecial(def, newSpecial(def));
+    expect(next.phases.map((p) => p.type)).toEqual(['reveal', 'special', 'choose']);
+    expect(next.specials?.[0].id).toBe('s1');
+    // もうあるときは、流れはそのまま
+    expect(addSpecial(next, newSpecial(next)).phases).toHaveLength(3);
   });
 });
 

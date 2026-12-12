@@ -3,7 +3,16 @@
 // 卓の見た目は一人回しと同じ部品（table/parts.tsx）を使う。
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { counterName, fieldOptions, getCard, sameChoice, usesManual, type Choice, type GameDef } from '../../engine';
+import {
+  counterName,
+  fieldOptions,
+  getCard,
+  sameChoice,
+  specialCards,
+  usesManual,
+  type Choice,
+  type GameDef,
+} from '../../engine';
 import {
   ROOM_LIMITS,
   cleanName,
@@ -20,7 +29,19 @@ import { createTakeHome } from '../../store/library';
 import { RulesView } from '../RulesView';
 import { routeToHash } from '../route';
 import { GameCard } from '../table/GameCard';
-import { EffectRow, FieldSlot, HandPanel, Mat, PassSlot, PhaseStrip, Piles, RoundTrack, UpcomingRow, signed } from '../table/parts';
+import {
+  EffectRow,
+  FieldSlot,
+  HandPanel,
+  Mat,
+  PassSlot,
+  PhaseStrip,
+  Piles,
+  RoundTrack,
+  SpecialMat,
+  UpcomingRow,
+  signed,
+} from '../table/parts';
 import { CounterIcon, Meeple, playerColor } from '../table/pieces';
 import { currentGames, saveGame } from '../useLibrary';
 import { QrCode } from './QrCode';
@@ -392,6 +413,9 @@ function Lobby({ def, shared, you, send }: { def: GameDef; shared: Shared; you: 
             {def.cards.map((card) => (
               <GameCard key={card.id} def={def} card={card} footer={`山札に${card.copies}枚`} />
             ))}
+            {specialCards(def).map((card) => (
+              <GameCard key={card.id} def={def} card={card} footer={`特殊カードの山に${card.copies}枚`} />
+            ))}
           </div>
           <TakeHome def={def} />
         </div>
@@ -435,7 +459,8 @@ function TableView({ def, shared, game, you, offset, send }: TableProps) {
 
   const phase = def.phases[game.phaseIndex];
   const passReward = phase?.type === 'choose' ? phase.pass : undefined;
-  const options = mine && playing ? fieldOptions(def, game.field, mine.counters) : [];
+  const specialField = game.special?.field ?? [];
+  const options = mine && playing ? fieldOptions(def, game.field, mine.counters, specialField) : [];
 
   let coach: string;
   if (!playing) coach = 'ゲームが終わりました。';
@@ -449,6 +474,7 @@ function TableView({ def, shared, game, you, offset, send }: TableProps) {
             ? '進行役の画面です。みんなが選ぶのを待っています。'
             : '見るだけで入っています。';
   } else if (mine.choice) coach = left > 0 ? `選びました。あと${left}人を待っています。押し直すと選び直せます。` : '選びました。';
+  else if (specialField.length > 0) coach = '場のカードか特殊カードを1枚選ぶか、パスしてください。';
   else coach = '場からカードを1枚選ぶか、パスしてください。';
 
   // 少人数のときは席を並べ、押すとその人の場を見られる
@@ -463,7 +489,7 @@ function TableView({ def, shared, game, you, offset, send }: TableProps) {
         <div className="table">
           <div className="table-head">
             <RoundTrack def={def} round={game.round} />
-            <Piles def={def} deck={game.deck} discard={game.discard} effect={game.effect} />
+            <Piles def={def} deck={game.deck} discard={game.discard} effect={game.effect} special={game.special?.deck} />
           </div>
 
           <PhaseStrip def={def} phaseIndex={game.phaseIndex} playing={playing} />
@@ -473,7 +499,15 @@ function TableView({ def, shared, game, you, offset, send }: TableProps) {
             {coach}
           </p>
 
-          {playing && game.effect && <EffectRow def={def} cards={game.effect.field} tableau={mine?.tableau} />}
+          {playing && game.effect && (
+            <EffectRow
+              def={def}
+              cards={game.effect.field}
+              extra={game.effect.extra}
+              tableau={mine?.tableau}
+              slots={mine?.slots ?? 0}
+            />
+          )}
 
           {playing ? (
             <>
@@ -503,12 +537,17 @@ function TableView({ def, shared, game, you, offset, send }: TableProps) {
                         />
                       ),
                     )
-                  : game.field.map((cardId, i) => (
-                      <div key={`${game.number}-${game.round}-${i}`} className="field-slot is-show" style={{ animationDelay: `${i * 90}ms` }}>
+                  : [...game.field, ...specialField].map((cardId, i) => (
+                      <div
+                        key={`${game.number}-${game.round}-${i}`}
+                        className={`field-slot is-show${i >= game.field.length ? ' is-special' : ''}`}
+                        style={{ animationDelay: `${i * 90}ms` }}
+                      >
+                        {i >= game.field.length && <span className="special-tag">特殊カード</span>}
                         <GameCard def={def} card={getCard(def, cardId)} />
                       </div>
                     ))}
-                {game.field.length === 0 && <p className="field-empty">場にカードがありません。</p>}
+                {game.field.length === 0 && specialField.length === 0 && <p className="field-empty">場にカードがありません。</p>}
               </div>
 
               {game.upcoming && <UpcomingRow def={def} cards={game.upcoming} round={game.round} />}
@@ -546,9 +585,29 @@ function TableView({ def, shared, game, you, offset, send }: TableProps) {
           )}
 
           {shown?.tableau ? (
-            <Mat def={def} name={shown.name} seat={shown.seat} tableau={shown.tableau} newestRound={newestRound} />
+            <>
+              <Mat def={def} name={shown.name} seat={shown.seat} tableau={shown.tableau} newestRound={newestRound} />
+              <SpecialMat
+                def={def}
+                name={shown.name}
+                seat={shown.seat}
+                specials={shown.specials ?? []}
+                slots={shown.slots ?? 0}
+                newestRound={newestRound}
+              />
+            </>
           ) : mine && (shownSeat === null || shownSeat === mine.seat) ? (
-            <Mat def={def} name={you.name} seat={mine.seat} tableau={mine.tableau} newestRound={newestRound} />
+            <>
+              <Mat def={def} name={you.name} seat={mine.seat} tableau={mine.tableau} newestRound={newestRound} />
+              <SpecialMat
+                def={def}
+                name={you.name}
+                seat={mine.seat}
+                specials={mine.specials ?? []}
+                slots={mine.slots ?? 0}
+                newestRound={newestRound}
+              />
+            </>
           ) : shown ? (
             <p className="mat-hidden">この部屋では、ゲームが終わるまで、ほかの人の場は見えません。</p>
           ) : null}

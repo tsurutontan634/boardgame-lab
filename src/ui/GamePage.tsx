@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { validateDef, type GameDef } from '../engine';
+import { specialCards, validateDef, type GameDef } from '../engine';
 import { createCopy, exportFileName, exportGame } from '../store/library';
 import { RulesView } from './RulesView';
 import { navigate, newSeed, routeToHash } from './route';
@@ -220,6 +220,17 @@ export function GamePage({ def, mine }: Props) {
           ))}
         </div>
       </section>
+
+      {specialCards(def).length > 0 && (
+        <section className="stack">
+          <h2>特殊カード一覧</h2>
+          <div className="card-grid">
+            {specialCards(def).map((card) => (
+              <GameCard key={card.id} def={def} card={card} footer={`特殊カードの山に${card.copies}枚`} />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

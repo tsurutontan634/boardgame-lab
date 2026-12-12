@@ -168,6 +168,7 @@ function SheetBody({ sheet, rounds }: { sheet: Sheet; rounds: number }) {
           <p className="sheet-small">
             印1つが、カード1枚ぶん。効果やルールにある「自分の場のカード」は、印を付けたカードのこと。
           </p>
+          {sheet.specials && <SheetSpecials sheet={sheet} />}
         </section>
 
         <section className="sheet-block">
@@ -231,6 +232,90 @@ function SheetBody({ sheet, rounds }: { sheet: Sheet; rounds: number }) {
         </section>
       </div>
     </>
+  );
+}
+
+/**
+ * 特殊カードの欄。種類が少なければ1種類ずつ並べて、選んだらチェックする。
+ * 種類が多いゲームでは、選んだ特殊カードの名前を書きこむ空欄にする。
+ * 1回きりの効果を使い終えたら「済」にチェックする。
+ */
+function SheetSpecials({ sheet }: { sheet: Sheet }) {
+  const specials = sheet.specials!;
+  return (
+    <div className="sheet-specials">
+      <h3 className="sheet-h">
+        特殊カード（選んだらチェック）
+        {sheet.slots && (
+          <span className="sheet-slots">
+            拡張枠
+            <span className="sheet-marks" aria-label="拡張枠の数を書く欄">
+              {Array.from({ length: 3 }, (_, i) => (
+                <span className="sheet-box" key={i} />
+              ))}
+            </span>
+          </span>
+        )}
+      </h3>
+      {specials.mode === 'list' ? (
+        <table className="sheet-table sheet-cards">
+          <tbody>
+            {specials.cards.map(({ card, marks, cost, effects }) => (
+              <tr key={card.id}>
+                <th scope="row">
+                  <span className="sheet-card">
+                    <span className="sheet-art" aria-hidden="true">
+                      <CardArt card={card} />
+                    </span>
+                    <span>
+                      {card.name}
+                      {cost && <span className="sheet-cost">コスト {cost}</span>}
+                    </span>
+                  </span>
+                </th>
+                <td>
+                  {effects.map((e, i) => (
+                    <span className="sheet-effect" key={i}>
+                      <span className="sheet-when">{e.when}</span>
+                      {e.text}
+                    </span>
+                  ))}
+                </td>
+                <td>
+                  <span className="sheet-marks" aria-label={`チェックの欄 ${marks}個`}>
+                    {Array.from({ length: marks }, (_, i) => (
+                      <span className="sheet-box" key={i} />
+                    ))}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <table className="sheet-table sheet-special-blank">
+          <thead>
+            <tr>
+              <th scope="col">選んだ特殊カードの名前</th>
+              <th scope="col" className="is-narrow">
+                済
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {Array.from({ length: specials.rows }, (_, i) => (
+              <tr key={i}>
+                <td />
+                <td className="is-narrow">
+                  <span className="sheet-box" />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p className="sheet-small">1回きりの効果は、使い終えたら名前に線を引く。</p>
+    </div>
   );
 }
 

@@ -8,6 +8,7 @@ import {
   triggerTimes,
   usesEffectPile,
   usesPreview,
+  usesSpecials,
   type Choice,
   type ChoiceOption,
   type GameDef,
@@ -48,7 +49,17 @@ export function RoundTrack({ def, round }: { def: GameDef; round: number }) {
   );
 }
 
-export function Pile({ label, count, flat, kind }: { label: string; count: number; flat?: boolean; kind?: 'effect' }) {
+export function Pile({
+  label,
+  count,
+  flat,
+  kind,
+}: {
+  label: string;
+  count: number;
+  flat?: boolean;
+  kind?: 'effect' | 'special';
+}) {
   return (
     <div className={`pile${flat ? ' is-flat' : ''}${kind ? ` is-${kind}` : ''}${count === 0 ? ' is-empty' : ''}`}>
       <span className="pile-stack" aria-hidden="true" />
@@ -66,16 +77,21 @@ interface PilesProps {
   discard: number;
   /** 効果の山を使うゲームのときだけ渡す。 */
   effect?: { deck: number; discard: number } | null;
+  /** 特殊カードの山の残り枚数。特殊カードを使うゲームのときだけ渡す。 */
+  special?: number;
 }
 
 /** 卓の右上に並ぶ山。効果の山を使うゲームでは、選ぶ山・効果の山・その捨て札を並べる。 */
-export function Piles({ def, deck, discard, effect }: PilesProps) {
+export function Piles({ def, deck, discard, effect, special }: PilesProps) {
+  const specialPile =
+    usesSpecials(def) && special !== undefined ? <Pile label="特殊カードの山" count={special} kind="special" /> : null;
   if (usesEffectPile(def) && effect) {
     return (
       <div className="piles">
         <Pile label="選ぶ山" count={deck} />
         <Pile label="効果の山" count={effect.deck} kind="effect" />
         <Pile label="効果の捨て札" count={effect.discard} kind="effect" flat />
+        {specialPile}
       </div>
     );
   }
@@ -83,6 +99,7 @@ export function Piles({ def, deck, discard, effect }: PilesProps) {
     <div className="piles">
       <Pile label="山札" count={deck} />
       <Pile label="捨て札" count={discard} flat />
+      {specialPile}
     </div>
   );
 }
@@ -91,40 +108,61 @@ interface EffectRowProps {
   def: GameDef;
   /** 効果の山からめくられて、いま表になっているカード。 */
   cards: readonly string[];
+  /** 拡張枠に置かれたカード。1枚目が拡張枠1つ目。 */
+  extra?: readonly string[];
   /** 見ている人が選んだカード。効果が出たカードに印を付けるのに使う。いなければ省く。 */
   tableau?: readonly { cardId: string }[];
+  /** 見ている人の拡張枠の数。 */
+  slots?: number;
   /** 見ている人の呼び方（「あなた」「プレイヤー1」など）。 */
   who?: string;
 }
 
-/** 効果の山からこのラウンドに出たカード。同じカードはまとめて、見ている人に効果が出た回数を添える。 */
-export function EffectRow({ def, cards, tableau, who = 'あなた' }: EffectRowProps) {
-  const groups = useMemo(() => {
+/**
+ * 効果の山からこのラウンドに出たカード。同じカードはまとめて、見ている人に効果が出た回数を添える。
+ * 拡張枠に置かれたカードは、別の段に1枚ずつ並べる（拡張枠を持つ人だけが効果を得られる）。
+ */
+export function EffectRow({ def, cards, extra = [], tableau, slots = 0, who = 'あなた' }: EffectRowProps) {
+  const { groups, extras } = useMemo(() => {
     const trigger = def.phases.find((p) => p.type === 'trigger');
     const stack = (trigger?.type === 'trigger' ? trigger.stack : undefined) ?? DEFAULT_STACK;
+    const ownedOf = (cardId: string) => (tableau ? tableau.filter((c) => c.cardId === cardId).length : 0);
     const order: string[] = [];
     const revealed = new Map<string, number>();
     for (const id of cards) {
       if (!revealed.has(id)) order.push(id);
       revealed.set(id, (revealed.get(id) ?? 0) + 1);
     }
-    return order.map((cardId) => {
+    const groups = order.map((cardId) => {
       const card = getCard(def, cardId);
       const count = revealed.get(cardId)!;
-      const owned = tableau ? tableau.filter((c) => c.cardId === cardId).length : 0;
+      const owned = ownedOf(cardId);
       const hasEffect = card.effects.some((e) => e.when === 'onReveal');
       let times = 0;
       if (hasEffect) for (let k = 1; k <= count; k++) times += triggerTimes(stack, owned, k);
       return { card, count, owned, times };
     });
-  }, [def, cards, tableau]);
+    // 拡張枠のカードは、ふつうの枠のあとに出たものとして数える（エンジンと同じ数え方）
+    const seen = new Map(revealed);
+    const extras = extra.map((cardId, j) => {
+      const card = getCard(def, cardId);
+      const k = (seen.get(cardId) ?? 0) + 1;
+      seen.set(cardId, k);
+      const owned = ownedOf(cardId);
+      const open = slots > j;
+      const hasEffect = card.effects.some((e) => e.when === 'onReveal');
+      const times = open && hasEffect ? triggerTimes(stack, owned, k) : 0;
+      return { card, owned, open, times };
+    });
+    return { groups, extras };
+  }, [def, cards, extra, tableau, slots]);
 
   if (!usesEffectPile(def)) return null;
   return (
     <section className="effect-row" aria-label="効果の山から出たカード">
       <h3 className="effect-row-title">
         効果の山から出たカード
-        <span className="effect-row-count">{cards.length}枚</span>
+        <span className="effect-row-count">{cards.length + extra.length}枚</span>
       </h3>
       {groups.length === 0 ? (
         <p className="effect-row-empty">まだ出ていません。場に出たカードが、あとで効果の山に加わります。</p>
@@ -149,6 +187,80 @@ export function EffectRow({ def, cards, tableau, who = 'あなた' }: EffectRowP
             </li>
           ))}
         </ul>
+      )}
+      {extras.length > 0 && (
+        <div className="effect-extra">
+          <h4 className="effect-extra-title">拡張枠（拡張枠を持っている人だけ）</h4>
+          <ul className="effect-cards">
+            {extras.map(({ card, owned, open, times }, j) => (
+              <li key={j} className={times > 0 ? 'is-hit' : owned > 0 && open ? 'is-owned' : undefined}>
+                <GameCard def={def} card={card} size="sm" badge={<span className="times">枠{j + 1}</span>} />
+                {tableau &&
+                  (times > 0 ? (
+                    <span className="effect-hit">
+                      {who}に効果{times > 1 ? ` ×${times}` : ''}
+                    </span>
+                  ) : (
+                    <span className="effect-miss">
+                      {!open ? `拡張枠が${j + 1}つ要る` : owned > 0 ? '効果なし' : '選んでいない'}
+                    </span>
+                  ))}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
+interface SpecialMatProps {
+  def: GameDef;
+  name: string;
+  seat: number;
+  specials: readonly { cardId: string; acquiredRound: number }[];
+  slots: number;
+  newestRound: number;
+}
+
+/** 持っている特殊カードと、効果の山の拡張枠の数。特殊カードを使うゲームだけで出す。 */
+export function SpecialMat({ def, name, seat, specials, slots, newestRound }: SpecialMatProps) {
+  if (!usesSpecials(def)) return null;
+  const groups = new Map<string, { count: number; isNew: boolean }>();
+  for (const inst of specials) {
+    const g = groups.get(inst.cardId) ?? { count: 0, isNew: false };
+    g.count++;
+    if (inst.acquiredRound === newestRound) g.isNew = true;
+    groups.set(inst.cardId, g);
+  }
+  return (
+    <section className={`mat special-mat p-${playerColor(seat)}`} aria-label={`${name}が持っている特殊カード`}>
+      <h2 className="mat-title">
+        {name}が持っている特殊カード
+        <span className="mat-count">{specials.length}枚</span>
+        {slots > 0 && <span className="mat-count">拡張枠 {slots}</span>}
+      </h2>
+      {groups.size === 0 ? (
+        <p className="mat-empty">まだありません。特殊カードを選ぶと、ここに並びます。</p>
+      ) : (
+        <div className="mat-cards">
+          {[...groups.entries()].map(([cardId, { count, isNew }]) => (
+            <GameCard
+              key={cardId}
+              def={def}
+              card={getCard(def, cardId)}
+              size="sm"
+              badge={
+                isNew || count > 1 ? (
+                  <>
+                    {isNew && <span className="new">NEW</span>}
+                    {count > 1 && <span className="times">×{count}</span>}
+                  </>
+                ) : undefined
+              }
+            />
+          ))}
+        </div>
       )}
     </section>
   );
@@ -238,7 +350,9 @@ interface FieldSlotProps {
 /** 場のカード1枚。押すと選ぶ。 */
 export function FieldSlot({ def, option, order, selected, seat, meeples, onChoose }: FieldSlotProps) {
   const card = option.card!;
+  const special = option.choice.type === 'special';
   const cls = ['field-slot', `p-${playerColor(seat)}`];
+  if (special) cls.push('is-special');
   if (selected) cls.push('is-selected');
   if (!option.legal) cls.push('is-locked');
   return (
@@ -247,9 +361,11 @@ export function FieldSlot({ def, option, order, selected, seat, meeples, onChoos
       className={cls.join(' ')}
       style={{ animationDelay: `${order * 90}ms` }}
       aria-pressed={selected}
+      aria-label={special ? `特殊カード「${card.name}」` : undefined}
       disabled={!option.legal}
       onClick={() => onChoose(option.choice)}
     >
+      {special && <span className="special-tag">特殊カード</span>}
       <GameCard def={def} card={card} />
       {!option.legal && <span className="lock-note">{option.reason}</span>}
       <MeepleRow players={meeples} />
@@ -376,7 +492,7 @@ export function HandPanel({ def, name, seat, counters, todo, onAdjust }: HandPan
           {todo.map((t) => (
             <li key={`${t.cardId}/${t.text}`}>
               <b>
-                「{def.cards.find((c) => c.id === t.cardId)?.name ?? t.cardId}」
+                「{[...def.cards, ...(def.specials ?? [])].find((c) => c.id === t.cardId)?.name ?? t.cardId}」
                 {t.times > 1 && <span className="hand-times">×{t.times}</span>}
               </b>
               <span>{t.text}</span>
