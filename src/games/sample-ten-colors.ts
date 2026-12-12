@@ -7,7 +7,8 @@ import type { CardDef, CounterDef, GameDef, PaletteColor } from '../engine';
 // - 場から選んだカードは、あとで効果の山から同じカードが出たときに、はじめてその色の点になる（1枚につき1点）。
 //   同じカードを2回選んでいたら、効果の山から2枚出たときに2点（1枚を2回は数えない）
 // - 効果の山からは、ラウンド数と同じ枚数をめくる。場には毎ラウンド3枚
-// - 特殊カードの山あり。能力は「すぐにその色の点をもらう」「拡張枠」「次のラウンドにもう1枚」
+// - 選ぶ山に「宝石」（すぐにその色+3）と「包み」（すぐに2色を+1ずつ）も入れる
+// - 特殊カードの山あり。いまは「拡張枠」「次のラウンドにもう1枚」だけ（条件つきの効果は相談中）
 // - 終わり方：誰かが10色すべて20点になった（＝合計200点）／選ぶ山がなくなった
 //
 // カードの枚数と特殊カードの中身・数値は仮のもの。バランスは調整していない。
@@ -44,28 +45,35 @@ const counters: CounterDef[] = [
 const gain = (counter: string, value: number) =>
   ({ type: 'gain', counter, amount: { type: 'fixed', value } }) as const;
 
-// 選ぶ山：各色1種類×5枚＝50枚。効果の山から出たとき、選んでいた人がその色の点を1点
-const cards: CardDef[] = COLORS.map((c) => ({
+// 選ぶ山は60枚（1ラウンドに3枚なので、ちょうど20ラウンド）。どのカードも色を1つ持ち、
+// 効果の山から出たとき、選んでいた人がその色の点を1点もらう。
+
+// ふつうのカード：各色1種類×4枚＝40枚
+const plain: CardDef[] = COLORS.map((c) => ({
   id: c.id,
   icon: c.icon,
   color: c.palette,
   name: c.card,
   tags: [c.name],
-  copies: 5,
+  copies: 4,
   effects: [{ when: 'onReveal', action: gain(c.id, 1) }],
 }));
 
-// 特殊カード：選んだときに、すぐにその色の点をもらう（各色1枚）
+// 宝石：選んだとき、すぐにその色+3（各色1枚＝10枚）
 const gems: CardDef[] = COLORS.map((c) => ({
   id: `gem-${c.id}`,
   icon: '💎',
   color: c.palette,
   name: `${c.name}の宝石`,
+  tags: [c.name],
   copies: 1,
-  effects: [{ when: 'onAcquire', action: gain(c.id, 3) }],
+  effects: [
+    { when: 'onAcquire', action: gain(c.id, 3) },
+    { when: 'onReveal', action: gain(c.id, 1) },
+  ],
 }));
 
-// 特殊カード：選んだときに、2色を1点ずつ（となりあう2色の組で5種類）
+// 包み：選んだとき、すぐに2色を1点ずつ（となりあう2色の組で5種類×2枚＝10枚）。色は1つ目の色
 const pairs: CardDef[] = [0, 2, 4, 6, 8].map((i) => {
   const a = COLORS[i];
   const b = COLORS[i + 1];
@@ -74,17 +82,20 @@ const pairs: CardDef[] = [0, 2, 4, 6, 8].map((i) => {
     icon: '🎁',
     color: a.palette,
     name: `${a.name}と${b.name}の包み`,
-    copies: 1,
+    tags: [a.name],
+    copies: 2,
     effects: [
       { when: 'onAcquire', action: gain(a.id, 1) },
       { when: 'onAcquire', action: gain(b.id, 1) },
+      { when: 'onReveal', action: gain(a.id, 1) },
     ],
   };
 });
 
+const cards: CardDef[] = [...plain, ...gems, ...pairs];
+
+// 特殊カード：いまはしくみの確認用に2種類だけ。条件つきの効果（レリック風）は、友達と中身を決めてから足す
 const specials: CardDef[] = [
-  ...gems,
-  ...pairs,
   {
     id: 'expand',
     icon: '🪟',

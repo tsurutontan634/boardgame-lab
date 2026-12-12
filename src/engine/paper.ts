@@ -89,7 +89,7 @@ export function describeFinish(def: GameDef): string[] {
 // ---------------------------------------------------------------------------
 
 /** 記録欄の行数の上限。これより長いゲームは、裏や別の紙に続けてもらう。 */
-export const SHEET_MAX_ROUNDS = 16;
+export const SHEET_MAX_ROUNDS = 20;
 /** 小さめのシート（A4に2人ぶん）の記録欄の行数の上限。 */
 export const SHEET_SMALL_ROUNDS = 12;
 /** 印の欄の数の上限。 */

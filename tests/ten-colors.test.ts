@@ -104,10 +104,13 @@ describe('見本「10色の山（仮）」', () => {
     expect(def.counters.filter((c) => c.max === 20)).toHaveLength(10);
   });
 
-  it('ボットが最後まで遊べて、合計は200を超えない', () => {
+  it('ボットが最後まで遊べて、選ぶ山60枚で20ラウンドになる', () => {
+    expect(def.cards.reduce((n, c) => n + c.copies, 0)).toBe(60);
     const report = simulate(def, { players: 4, games: 6, seed: 5 });
     expect(report.games).toBe(6);
     expect(report.endCodes.limit).toBe(0);
+    expect(report.rounds.min).toBe(20);
+    expect(report.rounds.max).toBe(20);
   });
 
   it('シートは10色のマス（各20）になり、記録の表に色の列は作らない', () => {
@@ -115,7 +118,8 @@ describe('見本「10色の山（仮）」', () => {
     expect(sheet.tracks.map((t) => t.boxes)).toEqual(Array(10).fill(20));
     expect(sheet.counters).toEqual([]);
     expect(sheet.sums[0].counter.id).toBe('total');
-    expect(sheet.specials?.mode).toBe('blank');
+    expect(sheet.specials?.mode).toBe('list');
+    expect(sheet.cards).toHaveLength(25);
     const html = renderToStaticMarkup(createElement(SheetPage, { def }));
     expect(html).toContain('点（増えるたびに、左から1つぬる）');
     expect(html).toContain('ラウンドの記録（選んだカードを書く）');
